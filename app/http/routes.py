@@ -41,3 +41,11 @@ def update(
 ) -> Appointment:
     appointment = service.update(appointment_id, data.to_booking_request(), now, expected_updated_at=expected_updated_at)
     return Appointment.model_validate(appointment, from_attributes=True)
+
+
+@router.get("")
+def list_all(service: Service) -> list[Appointment]:
+    return [
+        Appointment.model_validate(appointment, from_attributes=True)
+        for appointment in service.list_appointments()
+    ]

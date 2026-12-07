@@ -2,7 +2,7 @@
 
 API backend para gerenciamento de agendamentos de consultas.
 
-Esta etapa do desafio entrega a criação e a edição de agendamentos em FastAPI e PostgreSQL. O enunciado completo está em [CHALLENGE.md](CHALLENGE.md).
+Esta etapa do desafio entrega a criação, a edição e a listagem de agendamentos em FastAPI e PostgreSQL. O enunciado completo está em [CHALLENGE.md](CHALLENGE.md).
 
 ## Pré-requisitos
 
@@ -97,6 +97,10 @@ Use `POST /appointments` no Swagger. Envie nome, CPF e e-mail do cliente, nome e
 ## Editar um agendamento
 
 Use `PUT /appointments/{appointment_id}` com os dados completos da consulta. A API devolve `200` ao salvar uma edição válida. Envie `expected_updated_at` com a versão que você leu para detectar alterações concorrentes. Uma versão antiga retorna `412`. Uma sobreposição ou um agendamento já iniciado retorna `409` e preserva a consulta gravada.
+
+## Listar agendamentos
+
+Use `GET /appointments` para receber a lista de consultas em ordem crescente de início. Quando duas consultas têm o mesmo início, o identificador desempata a ordem. O endpoint devolve `200` com uma lista vazia quando o banco ainda não tem agendamentos.
 
 ## Execução dos testes
 

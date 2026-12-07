@@ -36,6 +36,8 @@ class AppointmentWriter(Protocol):
 class AppointmentRepository(Protocol):
     def transaction(self) -> AbstractContextManager[AppointmentWriter]: ...
 
+    def list_appointments(self) -> list[Appointment]: ...
+
 
 class AppointmentService:
     def __init__(self, repository: AppointmentRepository):
@@ -75,6 +77,9 @@ class AppointmentService:
                 if AppointmentDetails(previous.client, previous.professional, previous.period) == details:
                     return previous
             return writer.save(appointment_id, details, update=update)
+
+    def list_appointments(self) -> list[Appointment]:
+        return self.repository.list_appointments()
 
 
 def utc_now() -> datetime:

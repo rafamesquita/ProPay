@@ -150,3 +150,22 @@ def test_started_appointment_cannot_move_to_a_future_period(api, monkeypatch):
     response = api.put(f"/appointments/{appointment['id']}", json=booking("16:00", "17:00"))
     assert response.status_code == 409
     assert response.json()["code"] == "APPOINTMENT_ALREADY_STARTED"
+
+
+def test_list_appointments_starts_empty(api):
+    response = api.get("/appointments")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_list_appointments_orders_by_start_then_id(api):
+    later = api.post("/appointments", json=booking("15:00", "16:00"))
+    first_candidate = api.post("/appointments", json=booking())
+    second_candidate = api.post("/appointments", json=booking(cpf="52998224725"))
+    assert [result.status_code for result in (later, first_candidate, second_candidate)] == [201, 201, 201]
+    tied = sorted((first_candidate.json(), second_candidate.json()), key=lambda appointment: appointment["id"])
+
+    response = api.get("/appointments")
+
+    assert response.status_code == 200
+    assert response.json() == [*tied, later.json()]

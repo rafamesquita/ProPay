@@ -86,3 +86,8 @@ class PostgresAppointmentRepository:
             if sqlstate == "40P01":
                 raise RetryableWrite() from error
             raise
+
+    def list_appointments(self) -> list[Appointment]:
+        with self.engine.connect() as connection:
+            rows = connection.execute(text("SELECT * FROM appointments ORDER BY starts_at, id"))
+            return [_to_appointment(row) for row in rows]
