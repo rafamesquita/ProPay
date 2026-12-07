@@ -1,0 +1,68 @@
+:root {
+  color-scheme: light;
+  font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+  color: #132542;
+  background: #f0f5fc;
+  --blue: #205bb5;
+  --line: #d7e3f2;
+  --muted: #495d79;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+button {
+  cursor: pointer; background: white; color: var(--blue); border: 1px solid var(--line);
+  border-radius: .6rem; padding: .52rem .8rem; font-weight: 650;
+}
+button:hover { background: #e8f0fd; }
+button:disabled { cursor: wait; opacity: .65; }
+:focus-visible { outline: 3px solid #3979cd; outline-offset: 2px; }
+.primary { background: var(--blue); color: white; border-color: var(--blue); padding: .68rem 1rem; }
+.primary:hover { background: #17478f; }
+.shell { width: min(100% - 2.5rem, 72rem); margin-inline: auto; }
+.topbar { background: #fff; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: .65rem; padding-block: .9rem; font-size: 1.15rem; font-weight: 750; }
+.lock-button { margin-inline-start: auto; font-size: .85rem; }
+.mark { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: .7rem; background: #dceaff; color: var(--blue); }
+.mark svg { width: 1.35rem; }
+.intro { display: flex; justify-content: space-between; align-items: end; gap: 1rem; padding-block: clamp(2rem, 7vw, 5rem) 1.25rem; }
+.eyebrow { text-transform: capitalize; color: var(--blue); font-size: .9rem; font-weight: 650; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2.1rem, 5vw, 3.85rem); line-height: 1.1; letter-spacing: -.045em; margin: .3rem 0 .6rem; }
+h2 { font-size: 1.3rem; }
+.muted, small { color: var(--muted); }
+.panel { background: white; border: 1px solid var(--line); border-radius: 1rem; margin-bottom: 3rem; overflow: hidden; }
+.access-panel { max-width: 28rem; padding: 1.5rem; }
+.access-panel form { display: grid; gap: .9rem; margin-top: .8rem; }
+.access-panel input { margin-top: .25rem; }
+.access-panel button { justify-self: start; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem; }
+.toolbar p { font-size: .87rem; margin-top: .12rem; overflow-wrap: anywhere; }
+.search { flex: 1 0 min(20rem, 100%); min-width: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; width: min(100%, 32rem); }
+input { width: 100%; min-width: 0; border: 1px solid #aabed7; border-radius: .55rem; padding: .6rem .7rem; background: white; color: inherit; }
+.table-wrap { overflow: auto; }
+.agenda-panel { --row-height: 4rem; margin-bottom: 0; }
+.row-measure { display: block; position: absolute; height: var(--row-height); visibility: hidden; pointer-events: none; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .8rem; padding: 1rem; border-top: 1px solid var(--line); }
+.pagination-hidden { visibility: hidden; }
+.pagination span { color: var(--muted); font-size: .9rem; }
+.pagination button:disabled { cursor: default; }
+table { border-collapse: collapse; table-layout: fixed; width: 100%; text-align: left; }
+th, td { padding: .75rem 1.1rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+th { background: #f4f8fe; font-size: .84rem; color: var(--muted); }
+
+tbody tr { height: var(--row-height); }
+td { padding-block: .35rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+td small { display: block; overflow: hidden; text-overflow: ellipsis; }
+th:first-child, td:first-child { padding-left: 1.5rem; }
+small { display: block; }
+.empty { border-top: 1px solid var(--line); text-align: center; padding: 3.5rem 1rem; color: var(--muted); }
+.empty button { margin-top: .8rem; }
+.error { color: #8b2222; background: #fff1ef; padding: .65rem; border-radius: .5rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 39rem) {
+  .intro, .toolbar { flex-direction: column; align-items: stretch; }
+  .search { flex-basis: 100%; }
+  table { min-width: 36rem; }
+}

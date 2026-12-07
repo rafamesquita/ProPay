@@ -43,6 +43,16 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  frontend:
+    profiles: ["frontend"]
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-4200}:80"
+    depends_on:
+      api:
+        condition: service_started
+
+
   db-test:
     profiles: ["test"]
     image: postgres:18-alpine

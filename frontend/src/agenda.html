@@ -1,0 +1,82 @@
+<header class="topbar">
+  <div class="shell brand">
+    <span class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+        <rect x="4" y="6" width="16" height="14" rx="3"/>
+        <path d="M8 4v4m8-4v4M4 11h16m-11 4h2m2 0h2"/>
+      </svg>
+    </span>
+    <span>BookFlow</span>
+    @if (unlocked()) {
+      <button class="lock-button" type="button" (click)="lock()">Bloquear agenda</button>
+    }
+  </div>
+</header>
+<main class="shell">
+  <section class="intro" aria-labelledby="title">
+    <div>
+      <p class="eyebrow">{{ today }}</p>
+      <h1 id="title">Agenda de consultas</h1>
+      <p class="muted">Consulte os horários dos profissionais.</p>
+    </div>
+  </section>
+  @if (!unlocked()) {
+    <section class="panel access-panel" aria-labelledby="access-title">
+      <h2 id="access-title">Acessar agenda</h2>
+      <form (submit)="$event.preventDefault(); unlock(accessToken)">
+        <label>Token de acesso
+          <input #accessToken type="password" autocomplete="off" spellcheck="false" [disabled]="checkingAccess()" required>
+        </label>
+        @if (accessError()) { <p class="error" role="alert">{{ accessError() }}</p> }
+        <button class="primary" type="submit" [disabled]="checkingAccess()">{{ checkingAccess() ? 'Verificando…' : 'Acessar' }}</button>
+      </form>
+    </section>
+  } @else {
+    <section #schedule class="panel agenda-panel" aria-label="Agenda">
+      <div class="toolbar">
+        <h2>Agendamentos</h2>
+        <div class="filters" [formGroup]="filterForm">
+          <label class="search">
+            <span class="sr-only">Buscar por nome ou CPF</span>
+            <input type="search" formControlName="q" maxlength="200" placeholder="Buscar por nome ou CPF">
+          </label>
+          <label>
+            <span class="sr-only">Filtrar pela data de início</span>
+            <input type="date" formControlName="date">
+          </label>
+          @if (filtering()) { <button type="button" (click)="clearFilters()">Limpar</button> }
+        </div>
+      </div>
+      <span class="row-measure" aria-hidden="true"></span>
+      <div class="table-wrap" [attr.aria-busy]="loading()">
+        <table aria-label="Agendamentos">
+          <thead><tr><th>Cliente</th><th>Profissional</th><th>Início</th><th>Término</th></tr></thead>
+          <tbody>
+            @if (!loading() && !listError()) {
+              @for (item of pagination().items; track item.id) {
+                <tr>
+                  <td [title]="item.client.name">{{ item.client.name }}<small [title]="item.client.email">{{ item.client.email }}</small></td>
+                  <td [title]="item.professional.name">{{ item.professional.name }}</td>
+                  <td>{{ time(item.starts_at) }}<small>{{ date(item.starts_at) }}</small></td>
+                  <td>{{ time(item.ends_at) }}<small>{{ date(item.ends_at) }}</small></td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+        @if (loading()) {
+          <p class="empty" role="status">Carregando agendamentos…</p>
+        } @else if (listError()) {
+          <div class="empty"><p role="alert">{{ listError() }}</p><button type="button" (click)="load()">Tentar novamente</button></div>
+        } @else if (!pagination().items.length) {
+          <p class="empty" role="status">Nenhum agendamento encontrado.</p>
+        }
+      </div>
+      <nav class="pagination" [class.pagination-hidden]="pagination().total_pages < 2" aria-label="Paginação">
+        <button type="button" [disabled]="loading() || pagination().page <= 1" (click)="load(pagination().page - 1)">Anterior</button>
+        <span aria-live="polite">Página {{ pagination().page }} de {{ pagination().total_pages }}</span>
+        <button type="button" [disabled]="loading() || pagination().page >= pagination().total_pages" (click)="load(pagination().page + 1)">Próxima</button>
+      </nav>
+    </section>
+  }
+</main>
