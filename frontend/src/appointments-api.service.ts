@@ -29,6 +29,14 @@ export interface Page<T> {
 
 type AppointmentPage = Page<Appointment>;
 
+export interface AppointmentHistoryEvent {
+  id: number;
+  appointment?: Appointment;
+  operation: 'created' | 'updated' | 'deleted';
+  occurred_at: string;
+  changes: { field: string; before?: string; after?: string }[];
+}
+
 interface ListOptions {
   page: number;
   pageSize: number;
@@ -55,6 +63,14 @@ export class AppointmentsApiService {
       params['timezone'] = timezone;
     }
     return this.http.get<AppointmentPage>(appointmentsUrl, { headers: this.headers(token), params });
+  }
+
+  history(token: string, page: number, pageSize: number, appointmentId?: string) {
+    const params: Record<string, string | number> = { page, page_size: pageSize };
+    if (appointmentId) params['appointment_id'] = appointmentId;
+    return this.http.get<Page<AppointmentHistoryEvent>>(appointmentsUrl + '/history', {
+      headers: this.headers(token), params,
+    });
   }
 
   create(token: string, payload: AppointmentInput) {

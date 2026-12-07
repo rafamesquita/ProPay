@@ -55,8 +55,14 @@ th, td { padding: .75rem 1.1rem; border-top: 1px solid var(--line); overflow-wra
 th { background: #f4f8fe; font-size: .84rem; color: var(--muted); }
 
 tbody tr { height: var(--row-height); }
+.appointment-row { cursor: pointer; }
+.appointment-row:hover, .appointment-row:focus-within { background: #e8f0fd; }
 td { padding-block: .35rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-td small { display: block; overflow: hidden; text-overflow: ellipsis; }
+td small, .history-link { display: block; overflow: hidden; text-overflow: ellipsis; }
+.history-link { display: block; overflow: hidden; text-overflow: ellipsis; }
+.history-link { max-width: 100%; border: 0; background: transparent; color: inherit; padding: 0; white-space: nowrap; text-align: left; }
+.history-link:hover { background: transparent; text-decoration: underline; }
+.history-link:focus-visible { outline-offset: -2px; }
 th:first-child, td:first-child { padding-left: 1.5rem; }
 small { display: block; }
 .row-actions { display: flex; align-items: center; gap: .4rem; }
@@ -72,6 +78,14 @@ dialog { width: min(35rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem)
 dialog::backdrop { background: #112443b3; }
 .delete-dialog { width: min(29rem, calc(100% - 1.5rem)); }
 .delete-dialog p { margin-top: .7rem; }
+.history-dialog p { margin-top: .5rem; overflow-wrap: anywhere; }
+.history-scroll { max-height: min(16rem, 45dvh); overflow-y: auto; overscroll-behavior: contain; margin-top: .5rem; }
+.history-events, .history-events ul { padding: 0; list-style: none; }
+.history-events { margin: 0; }
+.history-events > li { min-height: 3.4rem; padding: .7rem .3rem; border-bottom: 1px solid var(--line); }
+.history-event { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem; }
+.history-event time, .history-events li span { color: var(--muted); font-size: .88rem; }
+.history-events ul li { display: grid; margin-top: .45rem; overflow-wrap: anywhere; }
 .danger { background: #a02730; border-color: #a02730; color: white; }
 .danger:hover { background: #801c24; }
 fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: 1rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .6rem; }
