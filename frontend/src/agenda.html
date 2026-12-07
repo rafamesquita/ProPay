@@ -1,3 +1,13 @@
+<ng-template #toastContent>
+  @if (toast(); as notice) {
+    <div class="toast" [class.toast-error]="notice.kind === 'error'"
+      [attr.role]="notice.kind === 'error' ? 'alert' : 'status'">{{ notice.message }}</div>
+  }
+</ng-template>
+@if (toast()?.target === 'page') {
+  <ng-container [ngTemplateOutlet]="toastContent"></ng-container>
+}
+
 <header class="topbar">
   <div class="shell brand">
     <span class="mark" aria-hidden="true">
@@ -19,6 +29,9 @@
       <h1 id="title">Agenda de consultas</h1>
       <p class="muted">Consulte os horários dos profissionais.</p>
     </div>
+    @if (unlocked()) {
+      <button class="primary" type="button" (click)="open(editor)"><span aria-hidden="true">＋</span> Novo agendamento</button>
+    }
   </section>
   @if (!unlocked()) {
     <section class="panel access-panel" aria-labelledby="access-title">
@@ -50,7 +63,7 @@
       <span class="row-measure" aria-hidden="true"></span>
       <div class="table-wrap" [attr.aria-busy]="loading()">
         <table aria-label="Agendamentos">
-          <thead><tr><th>Cliente</th><th>Profissional</th><th>Início</th><th>Término</th></tr></thead>
+          <thead><tr><th>Cliente</th><th>Profissional</th><th>Início</th><th>Término</th><th class="actions-heading"><span class="sr-only">Ações</span></th></tr></thead>
           <tbody>
             @if (!loading() && !listError()) {
               @for (item of pagination().items; track item.id) {
@@ -59,6 +72,21 @@
                   <td [title]="item.professional.name">{{ item.professional.name }}</td>
                   <td>{{ time(item.starts_at) }}<small>{{ date(item.starts_at) }}</small></td>
                   <td>{{ time(item.ends_at) }}<small>{{ date(item.ends_at) }}</small></td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" [disabled]="!canEdit(item)"
+                      [attr.title]="canEdit(item) ? null : 'Agendamento já iniciado'"
+                      (click)="open(editor, item)"
+                      [attr.aria-label]="'Editar consulta de ' + item.client.name">Editar</button>
+                    <button class="icon-button delete-button" type="button" title="Excluir agendamento"
+                      (click)="confirmDelete(deleteDialog, item)" [attr.aria-label]="'Excluir consulta de ' + item.client.name">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>
+                      </svg>
+                    </button>
+                  </div>
+                </td>
                 </tr>
               }
             }
@@ -80,3 +108,47 @@
     </section>
   }
 </main>
+
+<dialog #editor aria-labelledby="editor-title" (cancel)="saving() && $event.preventDefault()" (close)="dismissDialogToast('editor')">
+    @if (toast()?.target === 'editor') {
+      <ng-container [ngTemplateOutlet]="toastContent"></ng-container>
+    }
+    <form [formGroup]="form" (ngSubmit)="save(editor)">
+      <h2 id="editor-title">{{ editing() ? 'Editar agendamento' : 'Novo agendamento' }}</h2>
+      <fieldset [disabled]="saving()">
+        <legend>Cliente</legend>
+        <label>Nome<input #clientName formControlName="clientName" (input)="restrictName(clientName, 'clientName')" required autofocus></label>
+        <label>CPF<input #clientCpf formControlName="clientCpf" inputmode="numeric" placeholder="000.000.000-00" (input)="formatCpf(clientCpf, 'clientCpf')" required></label>
+        <label class="wide">E-mail<input formControlName="email" type="email" required></label>
+      </fieldset>
+      <fieldset [disabled]="saving()">
+        <legend>Profissional</legend>
+        <label>Nome<input #professionalName formControlName="professionalName" (input)="restrictName(professionalName, 'professionalName')" required></label>
+        <label>CPF<input #professionalCpf formControlName="professionalCpf" inputmode="numeric" placeholder="000.000.000-00" (input)="formatCpf(professionalCpf, 'professionalCpf')" required></label>
+      </fieldset>
+      <fieldset [disabled]="saving()">
+        <legend>Horário</legend>
+        <label>Início<input type="datetime-local" step="any" formControlName="start" required></label>
+        <label>Término<input type="datetime-local" step="any" formControlName="end" required></label>
+      </fieldset>
+      <div class="form-actions">
+        <button type="button" (click)="close(editor)" [disabled]="saving()">Cancelar</button>
+        <button class="primary" type="submit" [disabled]="saving()">{{ saving() ? 'Salvando…' : 'Salvar agendamento' }}</button>
+      </div>
+    </form>
+</dialog>
+
+<dialog #deleteDialog class="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"
+  (cancel)="deleting() && $event.preventDefault()" (close)="dismissDialogToast('delete')">
+  <h2 id="delete-title">Excluir agendamento?</h2>
+  <p id="delete-description">A consulta de {{ pendingDelete()?.client?.name }} será removida e o horário ficará disponível.</p>
+  @if (toast()?.target === 'delete') {
+    <ng-container [ngTemplateOutlet]="toastContent"></ng-container>
+  }
+  <div class="form-actions">
+    <button type="button" (click)="deleteDialog.close()" [disabled]="deleting()" autofocus>Cancelar</button>
+    <button class="danger" type="button" (click)="deleteAppointment(deleteDialog)" [disabled]="deleting()">
+      {{ deleting() ? 'Excluindo…' : 'Excluir agendamento' }}
+    </button>
+  </div>
+</dialog>

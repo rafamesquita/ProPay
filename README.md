@@ -80,7 +80,7 @@ Com o `.env` preparado, gere um token conforme a seção **Autenticação da API
 docker compose --profile frontend up --build -d
 ```
 
-Abra [localhost:4200](http://localhost:4200) e informe o token. A agenda permite listar consultas, buscar por nome ou CPF e filtrar por data. A API aplica os filtros e pagina os resultados. A quantidade de itens por página se ajusta à altura da janela. O filtro por data usa o fuso horário do navegador. O token fica em memória e é descartado ao bloquear ou recarregar a agenda.
+Abra [localhost:4200](http://localhost:4200) e informe o token. Na agenda, você pode criar, listar, editar e excluir consultas, buscar por nome ou CPF e filtrar por data. Consultas já iniciadas ficam com a edição desabilitada. A API aplica os filtros e pagina os resultados. A quantidade de itens por página se ajusta à altura da janela. O filtro por data usa o fuso horário do navegador. O token fica em memória e é descartado ao bloquear ou recarregar a agenda.
 
 O Nginx encaminha `/api/` à FastAPI. Se a porta `4200` já estiver em uso, defina `FRONTEND_PORT` no `.env`.
 

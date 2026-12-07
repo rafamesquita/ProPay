@@ -6,7 +6,7 @@ interface Person {
   cpf: string;
 }
 
-interface AppointmentInput {
+export interface AppointmentInput {
   client: Person & { email: string };
   professional: Person;
   starts_at: string;
@@ -55,5 +55,19 @@ export class AppointmentsApiService {
       params['timezone'] = timezone;
     }
     return this.http.get<AppointmentPage>(appointmentsUrl, { headers: this.headers(token), params });
+  }
+
+  create(token: string, payload: AppointmentInput) {
+    return this.http.post<Appointment>(appointmentsUrl, payload, { headers: this.headers(token) });
+  }
+
+  update(token: string, appointment: Appointment, payload: AppointmentInput) {
+    return this.http.put<Appointment>(appointmentsUrl + '/' + appointment.id, payload, {
+      headers: this.headers(token), params: { expected_updated_at: appointment.updated_at },
+    });
+  }
+
+  delete(token: string, id: string) {
+    return this.http.delete<void>(appointmentsUrl + '/' + id, { headers: this.headers(token) });
   }
 }
