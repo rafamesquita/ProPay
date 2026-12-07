@@ -72,6 +72,19 @@ Gere o token na raiz do repositório com `python scripts/generate_api_token.py`.
 
 No Swagger, clique em **Authorize** e informe o token. Um cliente HTTP deve enviá-lo em `Authorization: Bearer <token>`. As rotas de agendamento retornam `401` para credencial ausente ou inválida e `503` se o hash ainda não estiver configurado. `GET /health` é público.
 
+## Executar a agenda Angular
+
+Com o `.env` preparado, gere um token conforme a seção **Autenticação da API** e suba o perfil do frontend:
+
+```bash
+docker compose --profile frontend up --build -d
+```
+
+Abra [localhost:4200](http://localhost:4200) e informe o token. Na agenda, você pode criar, listar, editar e excluir consultas, buscar por nome ou CPF e filtrar por data. Consultas já iniciadas ficam com a edição desabilitada. A API aplica os filtros e pagina os resultados. A quantidade de itens por página se ajusta à altura da janela. O filtro por data usa o fuso horário do navegador. O token fica em memória e é descartado ao bloquear ou recarregar a agenda.
+
+O Nginx encaminha `/api/` à FastAPI. Se a porta `4200` já estiver em uso, defina `FRONTEND_PORT` no `.env`.
+
+
 ## Documentação Swagger
 
 - Swagger UI: http://localhost:8000/docs
