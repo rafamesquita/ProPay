@@ -180,3 +180,30 @@ tests/             # testes unitários e de integração
 Dockerfile      # imagem da API
 compose.yaml    # API e PostgreSQL para desenvolvimento local
 ```
+
+## MCP local para manutenção
+
+O [servidor MCP](bookflow_mcp.py) roda via `stdio` como ferramenta opcional de desenvolvimento, separado da API e do Docker. Na raiz, inicie com `uv run --locked --group mcp python -m bookflow_mcp`. O processo espera mensagens do cliente MCP, então no terminal ele fica aguardando em vez de exibir um menu.
+
+Configure um cliente MCP local para iniciar este comando. Em clientes com formato `mcpServers`, use a estrutura abaixo, substituindo o caminho pelo diretório absoluto do projeto.
+
+```json
+{
+  "mcpServers": {
+    "bookflow": {
+      "command": "uv",
+      "args": ["--directory", "<caminho absoluto do BookFlow>", "run", "--locked", "--group", "mcp", "python", "-m", "bookflow_mcp"]
+    }
+  }
+}
+```
+
+| Ferramenta | Entrada e retorno |
+| --- | --- |
+| `project_context` | `document` aceita `agents` (padrão), `readme` ou `challenge`. Devolve o caminho e o conteúdo do documento selecionado. |
+| `check_environment` | Verifica o health da API, a página Angular e a conexão TCP com a porta do banco de testes. Devolve apenas estados e portas. |
+| `run_backend_tests` | `suite` aceita `unit` (padrão), `integration` ou `all`. Executa um comando fixo e devolve o resultado e as contagens, sem repassar a saída bruta dos testes. |
+
+As portas padrão são 8000, 4200 e 55432. Se tiver alterado o Compose, passe `BOOKFLOW_MCP_API_PORT`, `BOOKFLOW_MCP_FRONTEND_PORT` ou `BOOKFLOW_MCP_TEST_DB_PORT` no ambiente do cliente MCP. As verificações usam apenas loopback. Para `integration` ou `all`, inicie previamente o serviço descartável `db-test`. A execução dos testes usa a configuração do banco descartável. O processo do pytest recebe um ambiente restrito, sem o token da API nem a URL do banco principal.
+
+Para verificar a integração pelo transporte real, rode `uv run --locked --group mcp pytest tests/mcp_stdio.py`.

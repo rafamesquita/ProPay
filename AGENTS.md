@@ -44,3 +44,7 @@ Como referência, a listagem passa pela rota HTTP, pelo serviço de agendamentos
 - Frontend — em `frontend/`, rode `npm ci`, `npm test` e `npm run build`.
 - Contrato ou operação — atualize exemplos do README quando o comportamento mudar. Ao mudar respostas HTTP, mantenha os modelos e status do OpenAPI em `app/http/routes.py` e `app/http/schemas.py` alinhados aos corpos reais da API.
 - Antes de concluir, confira o caminho alterado pelo ponto de entrada normal, revise o diff e registre os testes executados e as verificações pendentes. Antes de um push autorizado, confira o endereço e a branch com `git remote -v` e `git status --short --branch`. Use o destino indicado na solicitação.
+
+## MCP local
+
+Em um cliente com o [MCP do BookFlow](README.md#mcp-local-para-manutenção), use `project_context` para consultar o contexto, `check_environment` para verificar os serviços locais e `run_backend_tests` para executar as suítes predefinidas. O README explica como conectar o cliente e configurar o banco descartável para integração.
