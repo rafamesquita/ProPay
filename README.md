@@ -108,6 +108,10 @@ Use `q` para buscar por nome ou CPF do cliente ou profissional. O filtro `date` 
 
 Use `DELETE /appointments/{appointment_id}`. Uma exclusão bem-sucedida retorna `204` sem corpo e libera o horário. Um identificador válido sem agendamento retorna `404`.
 
+## Limites da API
+
+O FastAPI limita o tráfego por IP da conexão e por processo. Os padrões são 20 requisições por segundo por IP com rajada de 40, e 80 por segundo no total com rajada de 120. Ajuste `BOOKFLOW_IP_RATE`, `BOOKFLOW_IP_BURST`, `BOOKFLOW_GLOBAL_RATE` e `BOOKFLOW_GLOBAL_BURST` no `.env`. A API devolve `429` com `Retry-After` ao exceder a cota, e `413` para corpos de POST ou PUT acima de 16 KiB. Esses limites protegem o processo da API. Ataques volumétricos exigem mitigação na borda.
+
 ## Execução dos testes
 
 ```bash

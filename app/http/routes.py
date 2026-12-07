@@ -16,6 +16,7 @@ router = APIRouter(
     tags=["appointments"],
     responses={
         422: {"model": ErrorResponse, "description": "Dados da requisição inválidos"},
+        429: {"model": ErrorResponse, "description": "Limite de requisições excedido"},
         500: {"model": ErrorResponse, "description": "Falha na operação de banco"},
     },
 )
@@ -23,7 +24,13 @@ Service = Annotated[AppointmentService, Depends(appointment_service)]
 Now = Annotated[datetime, Depends(utc_now)]
 
 
+WRITE_ERRORS = {
+    413: {"model": ErrorResponse, "description": "O corpo da requisição excede 16 KiB"},
+}
+
+
 @router.post("", status_code=201, responses={
+    **WRITE_ERRORS,
     409: {"model": ErrorResponse, "description": "Sobreposição de horários para o mesmo profissional"},
 })
 def create(data: AppointmentInput, service: Service, now: Now) -> Appointment:
@@ -31,6 +38,7 @@ def create(data: AppointmentInput, service: Service, now: Now) -> Appointment:
 
 
 @router.put("/{appointment_id}", responses={
+    **WRITE_ERRORS,
     409: {"model": ErrorResponse, "description": "Conflito de horário ou agendamento já iniciado"},
     404: NOT_FOUND,
     412: {"model": ErrorResponse, "description": "O agendamento foi alterado por outra edição"},

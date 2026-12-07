@@ -7,6 +7,9 @@ from sqlalchemy.engine import make_url
 
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://unused:unused@127.0.0.1/unused")
+# Business tests share an app instance. Limiter behavior is tested with its own app.
+os.environ["BOOKFLOW_IP_BURST"] = "10000"
+os.environ["BOOKFLOW_GLOBAL_BURST"] = "10000"
 
 
 @pytest.fixture(scope="session")
