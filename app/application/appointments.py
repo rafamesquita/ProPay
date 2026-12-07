@@ -78,28 +78,28 @@ class AppointmentService:
         self.repository = repository
 
     def create(self, request: BookingRequest, now: datetime) -> Appointment:
-        return self._save(request.to_details(now), now, uuid4(), update=False)
+        return self._save(request.to_details(now), uuid4(), update=False)
 
     def update(
         self, appointment_id: UUID, request: BookingRequest, now: datetime,
         *, expected_updated_at: datetime | None,
     ) -> Appointment:
         return self._save(
-            request.to_details(now), now, appointment_id, update=True, expected_updated_at=expected_updated_at,
+            request.to_details(now), appointment_id, update=True, expected_updated_at=expected_updated_at,
         )
 
     def _save(
-        self, details: AppointmentDetails, now: datetime, appointment_id: UUID,
+        self, details: AppointmentDetails, appointment_id: UUID,
         *, update: bool, expected_updated_at: datetime | None = None,
     ) -> Appointment:
         try:
-            return self._save_once(appointment_id, details, now, update, expected_updated_at)
+            return self._save_once(appointment_id, details, update, expected_updated_at)
         except RetryableWrite:
             # The failed transaction already rolled back. Retry only once.
-            return self._save_once(appointment_id, details, now, update, expected_updated_at)
+            return self._save_once(appointment_id, details, update, expected_updated_at)
 
     def _save_once(
-        self, appointment_id: UUID, details: AppointmentDetails, now: datetime,
+        self, appointment_id: UUID, details: AppointmentDetails,
         update: bool, expected_updated_at: datetime | None,
     ) -> Appointment:
         with self.repository.transaction() as writer:
@@ -108,7 +108,7 @@ class AppointmentService:
                 previous = writer.lock(appointment_id)
                 if previous is None:
                     raise AppointmentNotFound()
-                previous.validate_for_edit(now, expected_updated_at)
+                previous.validate_edit_version(expected_updated_at)
                 changes = previous.changes_to(details)
                 if not changes:
                     return previous

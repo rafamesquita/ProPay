@@ -46,7 +46,7 @@ def create(data: AppointmentInput, service: Service, now: Now) -> Appointment:
 
 @router.put("/{appointment_id}", responses={
     **WRITE_ERRORS,
-    409: {"model": ErrorResponse, "description": "Conflito de horário ou agendamento já iniciado"},
+    409: {"model": ErrorResponse, "description": "Conflito de horário"},
     404: NOT_FOUND,
     412: {"model": ErrorResponse, "description": "O agendamento foi alterado por outra edição"},
 })

@@ -9,7 +9,6 @@ from uuid import UUID
 class AppointmentProblem(StrEnum):
     VALIDATION = "VALIDATION_ERROR"
     NOT_FOUND = "APPOINTMENT_NOT_FOUND"
-    ALREADY_STARTED = "APPOINTMENT_ALREADY_STARTED"
     STALE = "STALE_APPOINTMENT"
     CONFLICT = "APPOINTMENT_CONFLICT"
 
@@ -133,11 +132,7 @@ class Appointment(AppointmentDetails):
     created_at: datetime
     updated_at: datetime
 
-    def validate_for_edit(self, now: datetime, expected_updated_at: datetime | None) -> None:
-        if self.starts_at <= now:
-            raise AppointmentError(
-                AppointmentProblem.ALREADY_STARTED, "Agendamentos já iniciados não podem ser editados.",
-            )
+    def validate_edit_version(self, expected_updated_at: datetime | None) -> None:
         if expected_updated_at is not None and self.updated_at != expected_updated_at:
             raise AppointmentError(
                 AppointmentProblem.STALE,

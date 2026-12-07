@@ -146,12 +146,16 @@ def test_update_success_and_conflicts_keep_the_previous_state(api, db):
     assert api.put(f"/appointments/{uuid4()}", json=desired).status_code == 404
 
 
-def test_started_appointment_cannot_move_to_a_future_period(api, monkeypatch):
+def test_started_appointment_can_move_to_a_future_period(api, monkeypatch):
     appointment = api.post("/appointments", json=booking()).json()
     monkeypatch.setitem(app.dependency_overrides, utc_now, lambda: datetime(2099, 1, 10, 14, tzinfo=UTC))
+    invalid = api.put(f"/appointments/{appointment['id']}", json=booking("13:00", "15:00"))
+    assert invalid.status_code == 422
+
     response = api.put(f"/appointments/{appointment['id']}", json=booking("16:00", "17:00"))
-    assert response.status_code == 409
-    assert response.json()["code"] == "APPOINTMENT_ALREADY_STARTED"
+    assert response.status_code == 200
+    assert response.json()["starts_at"] == "2099-01-10T16:00:00Z"
+    assert api.get("/appointments").json()["items"] == [response.json()]
 
 
 def test_list_appointments_starts_empty(api):

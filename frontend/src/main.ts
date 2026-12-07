@@ -88,7 +88,6 @@ class AgendaComponent {
   readonly listError = signal('');
   readonly saving = signal(false);
   readonly toast = signal<{ message: string; kind: 'success' | 'error'; target: 'page' | 'editor' | 'delete' } | null>(null);
-  private readonly currentTime = signal(Date.now());
   private toastTimer?: ReturnType<typeof setTimeout>;
   readonly editing = signal<Appointment | null>(null);
   readonly pendingDelete = signal<Appointment | null>(null);
@@ -114,11 +113,7 @@ class AgendaComponent {
   });
 
   constructor() {
-    const clock = setInterval(() => this.currentTime.set(Date.now()), 1000);
-    this.destroyRef.onDestroy(() => {
-      clearInterval(clock);
-      clearTimeout(this.toastTimer);
-    });
+    this.destroyRef.onDestroy(() => clearTimeout(this.toastTimer));
     this.pageRequests.pipe(
       switchMap(page => page === null ? EMPTY : this.requestPage(page)),
       takeUntilDestroyed(),
@@ -219,12 +214,7 @@ class AgendaComponent {
     this.pageRequests.next(page);
   }
 
-  canEdit(item: Appointment, now = this.currentTime()): boolean {
-    return Date.parse(item.starts_at) > now;
-  }
-
   open(dialog: HTMLDialogElement, item: Appointment | null = null): void {
-    if (item && !this.canEdit(item, Date.now())) return;
     this.editing.set(item);
     this.form.reset(item ? {
       clientName: item.client.name, clientCpf: maskCpf(item.client.cpf), email: item.client.email,
@@ -387,10 +377,6 @@ class AgendaComponent {
     if (!this.unlocked() || this.saving()) return;
     this.dismissToast();
     const existing = this.editing();
-    if (existing && !this.canEdit(existing, Date.now())) {
-      this.showToast('error', 'Agendamentos já iniciados não podem ser editados.', 'editor');
-      return;
-    }
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.showToast('error', 'Confira os campos obrigatórios. Use letras e espaços nos nomes e 11 dígitos em cada CPF.', 'editor');

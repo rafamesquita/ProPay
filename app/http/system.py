@@ -14,7 +14,6 @@ router = APIRouter()
 APPOINTMENT_STATUS = {
     AppointmentProblem.VALIDATION: 422,
     AppointmentProblem.NOT_FOUND: 404,
-    AppointmentProblem.ALREADY_STARTED: 409,
     AppointmentProblem.STALE: 412,
     AppointmentProblem.CONFLICT: 409,
 }
