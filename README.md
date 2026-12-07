@@ -36,11 +36,23 @@ Se a porta `5432` já estiver em uso, altere `POSTGRES_PORT` e a porta em `DATAB
 
 O arquivo `.env` está no `.gitignore` e não deve ser versionado.
 
-## Inicialização do PostgreSQL
+## Executar a API e o PostgreSQL em containers
+
+Com o `.env` preparado, rode na raiz do repositório.
 
 ```bash
-docker compose up -d
-docker compose ps        # aguarde o serviço "db" aparecer como "healthy"
+docker compose up --build -d
+curl -i http://localhost:8000/health
+```
+
+A API espera o PostgreSQL ficar saudável. O health check retorna HTTP `200` quando a conexão está disponível. Se a porta `8000` estiver em uso, ajuste `API_PORT` no `.env` e use a nova porta para acessar a API. Dentro do Compose, a API conecta ao serviço `db` na porta `5432`.
+
+## Executar a API no host
+
+Suba apenas o PostgreSQL.
+
+```bash
+docker compose up -d --wait db
 ```
 
 Os dados ficam persistidos no volume `pgdata`.
@@ -93,8 +105,8 @@ Os testes estão em `tests/test_health.py`:
 ```bash
 # Parar a API: Ctrl+C no terminal do uvicorn
 
-docker compose down       # remove o container e mantém os dados
-docker compose down -v    # remove o container e também o volume com os dados
+docker compose down       # remove os containers e mantém os dados
+docker compose down -v    # remove os containers e o volume com os dados
 ```
 
 ## Sem uv
@@ -118,5 +130,6 @@ app/
   main.py       # aplicação FastAPI e endpoint /health
 tests/
   test_health.py
-compose.yaml    # PostgreSQL para desenvolvimento local
+Dockerfile      # imagem da API
+compose.yaml    # API e PostgreSQL para desenvolvimento local
 ```
