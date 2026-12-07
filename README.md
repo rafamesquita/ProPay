@@ -180,9 +180,9 @@ Se quiser rodar só a integração, acrescente `-m integration`. Se mudar `TEST_
 
 | Área | Arquivo e cenários |
 | --- | --- |
-| Domínio | [Testes de agendamento sem banco](tests/test_appointment_domain.py) cobrem limites do intervalo, bloqueio de edição, versão. |
+| Domínio | [Testes de agendamento sem banco](tests/test_appointment_domain.py) cobrem limites do intervalo, bloqueio de edição, versão e proteção de CPF e e-mail na lista de mudanças. |
 | Validação | [Testes de entrada](tests/test_appointment_validation.py) cobrem datas passadas, intervalos inválidos, fuso obrigatório e dados de cliente e profissional. |
-| PostgreSQL | [Testes de agendamento](tests/test_appointments.py) cobrem persistência, ordenação, filtros, conflitos, adjacência, exclusão e rollback. Os cenários concorrentes verificam que só uma reserva incompatível é gravada e que duas edições preservam a sequência do histórico. |
+| PostgreSQL | [Testes de agendamento](tests/test_appointments.py) cobrem persistência, ordenação, filtros, conflitos, adjacência, exclusão e rollback. Os cenários concorrentes verificam que só uma reserva incompatível é gravada e que edições concorrentes preservam a sequência do histórico. A suíte também verifica a restrição ao gravar diretamente no PostgreSQL, a equivalência de fusos e a paginação filtrada. |
 | Token | [Testes de autenticação](tests/test_auth.py) cobrem token ausente ou inválido, configuração ausente e invalidação do token ao trocar o hash. |
 | Limites | [Testes do limitador](tests/test_rate_limit.py) cobrem `429`, reposição da cota, limite global e independência entre origens. |
 | Health | [Testes de saúde](tests/test_health.py) cobrem banco acessível e resposta pública de erro sem detalhes internos. |
@@ -225,7 +225,7 @@ A API aplica Domain-Driven Design (DDD) ao contexto de agendamentos. O domínio 
 
 ## Uso de IA
 
-A IA ajudou a revisar o plano, implementar backend e frontend, escrever testes e documentar as decisões. O MCP foi testado com um cliente local via `stdio`, que descobriu as ferramentas, leu o guia e executou os testes. A ferramenta de testes também foi validada com a suíte completa em PostgreSQL descartável. O [AGENTS.md](AGENTS.md) descreve os pontos de entrada, as invariantes e as verificações esperadas para futuras mudanças.
+A IA ajudou a revisar o plano, implementar backend e frontend, escrever testes e documentar as decisões. O MCP foi testado com um cliente local via `stdio`, que descobriu as ferramentas, leu o guia e executou os testes. A ferramenta de testes também foi validada com a suíte completa em PostgreSQL descartável. O [AGENTS.md](AGENTS.md) descreve os pontos de entrada, as invariantes, os padrões de código e a convenção de commits.
 
 ### Revisão de código antes do commit
 
@@ -252,7 +252,7 @@ Configure um cliente MCP local para iniciar este comando. Em clientes com format
 
 | Ferramenta | Entrada e retorno |
 | --- | --- |
-| `project_context` | `document` aceita `agents` (padrão), `readme` ou `challenge`. Devolve o caminho e o conteúdo do documento selecionado. |
+| `project_context` | `document` aceita `agents` (padrão), `readme`, `challenge` ou `review` (skill de revisão). Devolve o caminho e o conteúdo do documento selecionado. |
 | `check_environment` | Verifica o health da API, a página Angular e a conexão TCP com a porta do banco de testes. Devolve apenas estados e portas. |
 | `run_backend_tests` | `suite` aceita `unit` (padrão), `integration` ou `all`. Executa um comando fixo e devolve o resultado e as contagens, sem repassar a saída bruta dos testes. |
 

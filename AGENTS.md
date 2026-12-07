@@ -28,12 +28,30 @@
 
 Como referência, a listagem passa pela rota HTTP, pelo serviço de agendamentos e pelo repositório PostgreSQL. O schema HTTP define a resposta. A filtragem, a ordenação, a contagem e a paginação ficam no SQL.
 
+## Padrões de código
+
+- **Python.** Use `snake_case` para funções e variáveis, `PascalCase` para classes e anotações de tipo nos contratos entre camadas. Prefira funções pequenas e nomes do domínio usados no enunciado. Reutilize entidades, Value Objects e schemas antes de criar novas representações.
+- **API e PostgreSQL.** Use schemas Pydantic na interface HTTP, SQL parametrizado no repositório e o contrato da aplicação para delimitar transações. Mantenha os códigos e os corpos de resposta alinhados ao OpenAPI.
+- **Angular.** Centralize chamadas em `AppointmentsApiService` e tipifique o contrato HTTP. O componente cuida do estado e da apresentação. As regras de negócio, os filtros e a paginação ficam na API.
+- **Testes.** Nomeie cenários pelo comportamento esperado. Para concorrência, sincronize requisições ou transações com uma barreira. Use dados fictícios e PostgreSQL descartável nos testes que acessam o banco.
+
+## Padrão de commits
+
+Use Conventional Commits em inglês, no formato `tipo(escopo): ação no imperativo`. Omita o escopo quando o assunto já for claro, como em `ci: validate BookFlow on GitHub Actions`. Exemplos do projeto:
+
+- `feat(api): record appointment history`
+- `feat(frontend): display appointment history`
+- `test(api): cover appointment concurrency and persistence edge cases`
+- `docs(agent): document BookFlow architecture and workflow`
+
+Use `feat` para funcionalidades, `fix` para correções, `refactor` para reorganização sem alteração de comportamento, `test` para cobertura, `docs` para documentação e orientações a agentes, `ci` para automação e `chore` para manutenção. Mantenha um objetivo por commit. Inclua os testes e a migration que sustentam aquele objetivo quando aplicável. Revise o conteúdo preparado no índice antes de commitar.
+
 ## Invariantes a preservar
 
 - Use os Value Objects `Cpf` e `AppointmentPeriod` para a forma canônica do CPF e para períodos com fuso e duração positiva. A API devolve instantes em UTC. O filtro de data usa a data de início no fuso solicitado.
 - A constraint de exclusão do PostgreSQL impede sobreposição para o mesmo profissional, inclusive com requisições concorrentes. A faixa `[início, fim)` permite horários consecutivos.
 - Na edição, preserve o bloqueio de linha antes de verificar `expected_updated_at`. Uma falha ou edição obsoleta deve deixar os dados originais intactos. Grave a alteração e o evento de histórico na mesma transação.
-- Conte e filtre no PostgreSQL antes de paginar. Use início e ID para desempatar a lista de agendamentos.
+- Conte e filtre no PostgreSQL antes de paginar. Na agenda, ordene por início e ID. No histórico, ordene por data do evento e ID, do mais recente para o mais antigo.
 - Rotas de agendamento exigem token. O `/health` fica público. Use dados sintéticos e proteja o token, o hash, o `.env`, CPFs e e-mails em logs, testes e commits.
 - Alterações de esquema entram em uma migration numerada nova. Mantenha o Compose padrão apto a rodar somente a API e o banco, com o Angular no perfil `frontend`.
 

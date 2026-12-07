@@ -14,8 +14,13 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 ROOT = Path(__file__).resolve().parent
-DOCUMENTS = {"agents": "AGENTS.md", "readme": "README.md", "challenge": "CHALLENGE.md"}
-Document = Literal["agents", "readme", "challenge"]
+DOCUMENTS = {
+    "agents": "AGENTS.md",
+    "readme": "README.md",
+    "challenge": "CHALLENGE.md",
+    "review": ".agents/skills/bookflow-code-review/SKILL.md",
+}
+Document = Literal["agents", "readme", "challenge", "review"]
 Suite = Literal["unit", "integration", "all"]
 EnvironmentStatus = dict[str, dict[str, int | bool | None]]
 TestReport = dict[str, str | int | dict[str, int]]
@@ -27,13 +32,16 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 mcp = FastMCP(
     "BookFlow",
-    instructions="Contexto e verificações locais para manter o BookFlow. Use project_context primeiro.",
+    instructions=(
+        "Use project_context com document=agents para consultar os padrões de código e commits. "
+        "Para revisar alterações, consulte também document=review."
+    ),
 )
 
 
 @mcp.tool(annotations=READ_ONLY)
 def project_context(document: Document = "agents") -> dict[str, str]:
-    """Retorna o guia de agentes, o README ou o enunciado do BookFlow."""
+    """Consulta os padrões do BookFlow, o README, o enunciado ou a skill de code review."""
     filename = DOCUMENTS[document]
     source = ROOT / filename
     if source.resolve() != source:

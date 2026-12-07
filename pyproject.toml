@@ -1,7 +1,7 @@
 [project]
 name = "bookflow"
 version = "0.1.0"
-description = "BookFlow — API de agendamentos de consultas (base inicial do desafio técnico)."
+description = "BookFlow — API de agendamentos de consultas."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
