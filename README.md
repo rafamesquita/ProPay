@@ -2,7 +2,7 @@
 
 API backend para gerenciamento de agendamentos de consultas.
 
-Este repositório é a **base inicial** do desafio técnico. Ele contém apenas a aplicação FastAPI mínima, a conexão com o PostgreSQL e um endpoint de health check. O enunciado completo está em [CHALLENGE.md](CHALLENGE.md).
+Esta etapa do desafio entrega a criação, a edição e a listagem de agendamentos em FastAPI e PostgreSQL. O enunciado completo está em [CHALLENGE.md](CHALLENGE.md).
 
 ## Pré-requisitos
 
@@ -36,11 +36,24 @@ Se a porta `5432` já estiver em uso, altere `POSTGRES_PORT` e a porta em `DATAB
 
 O arquivo `.env` está no `.gitignore` e não deve ser versionado.
 
-## Inicialização do PostgreSQL
+## Executar a API e o PostgreSQL em containers
+
+Com o `.env` preparado, rode na raiz do repositório.
 
 ```bash
-docker compose up -d
-docker compose ps        # aguarde o serviço "db" aparecer como "healthy"
+docker compose up --build -d
+curl -i http://localhost:8000/health
+```
+
+O Compose espera o PostgreSQL ficar saudável, aplica a migration inicial e inicia a API. O health check retorna HTTP `200` quando a conexão está disponível. Se a porta `8000` estiver em uso, ajuste `API_PORT` no `.env` e use a nova porta para acessar a API. Dentro do Compose, a API conecta ao serviço `db` na porta `5432`.
+
+## Executar a API no host
+
+Suba apenas o PostgreSQL.
+
+```bash
+docker compose up -d --wait db
+uv run --locked python -m app.migrate
 ```
 
 Os dados ficam persistidos no volume `pgdata`.
@@ -77,24 +90,39 @@ Com o banco indisponível, a resposta é:
 {"status": "error", "database": "unavailable"}
 ```
 
+## Criar um agendamento
+
+Use `POST /appointments` no Swagger. Envie nome, CPF e e-mail do cliente, nome e CPF do profissional e um intervalo futuro com fuso horário. A API retorna `201` na criação, `422` para dados inválidos e `409` para horários sobrepostos do mesmo profissional.
+
+## Editar um agendamento
+
+Use `PUT /appointments/{appointment_id}` com os dados completos da consulta. A API devolve `200` ao salvar uma edição válida. Envie `expected_updated_at` com a versão que você leu para detectar alterações concorrentes. Uma versão antiga retorna `412`. Uma sobreposição ou um agendamento já iniciado retorna `409` e preserva a consulta gravada.
+
+## Listar agendamentos
+
+Use `GET /appointments` para receber a lista de consultas em ordem crescente de início. Quando duas consultas têm o mesmo início, o identificador desempata a ordem. O endpoint devolve `200` com uma lista vazia quando o banco ainda não tem agendamentos.
+
 ## Execução dos testes
 
 ```bash
-uv run pytest
+uv run --locked pytest -m "not integration"
 ```
 
-Os testes estão em `tests/test_health.py`:
+Para testar persistência e concorrência, inicie o PostgreSQL descartável.
 
-- `test_health_returns_ok_when_database_is_available` usa o **banco real**, então o PostgreSQL do `compose.yaml` precisa estar em execução e o `.env` configurado. Sem o banco, esse teste falha (de propósito, não é ignorado).
-- `test_health_returns_503_without_internal_details_when_database_is_down` substitui a função de ping por uma que simula falha (`monkeypatch`) e não depende do banco.
+```bash
+docker compose --profile test up -d --wait db-test
+```
+
+Configure `TEST_DATABASE_URL` como `postgresql+psycopg://bookflow_test:bookflow_test@127.0.0.1:55432/bookflow_test` e execute `uv run --locked pytest`. A suíte cria um banco isolado, aplica as migrations e remove o banco ao terminar.
 
 ## Encerramento do ambiente
 
 ```bash
 # Parar a API: Ctrl+C no terminal do uvicorn
 
-docker compose down       # remove o container e mantém os dados
-docker compose down -v    # remove o container e também o volume com os dados
+docker compose down       # remove os containers e mantém os dados
+docker compose down -v    # remove os containers e o volume com os dados
 ```
 
 ## Sem uv
@@ -113,10 +141,13 @@ Nesse modo as versões não seguem o `uv.lock`.
 
 ```text
 app/
-  config.py     # leitura das variáveis de ambiente
-  database.py   # engine SQLAlchemy e verificação de conectividade
-  main.py       # aplicação FastAPI e endpoint /health
-tests/
-  test_health.py
-compose.yaml    # PostgreSQL para desenvolvimento local
+  domain/          # modelos e regras de agendamento
+  application/     # caso de uso e contrato do repositório
+  infrastructure/  # PostgreSQL e configuração
+  http/            # rotas e validação dos pedidos
+  main.py          # composição da API
+migrations/        # esquema PostgreSQL
+tests/             # testes unitários e de integração
+Dockerfile      # imagem da API
+compose.yaml    # API e PostgreSQL para desenvolvimento local
 ```

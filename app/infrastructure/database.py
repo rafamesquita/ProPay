@@ -1,10 +1,11 @@
 from sqlalchemy import create_engine, text
 
-from app.config import settings
+from app.infrastructure.config import settings
 
 engine = create_engine(
     settings.database_url,
     pool_pre_ping=True,
+    hide_parameters=True,
     connect_args={"connect_timeout": 5},
 )
 
