@@ -255,18 +255,3 @@
   }
   <div class="form-actions"><button type="button" (click)="historyDetails.close()" autofocus>Fechar</button></div>
 </dialog>
-
-<dialog #deleteDialog class="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"
-  (cancel)="deleting() && $event.preventDefault()">
-  <h2 id="delete-title">Excluir agendamento?</h2>
-  <p id="delete-description">A consulta de {{ pendingDelete()?.client?.name }} será removida e o horário ficará disponível.</p>
-  @if (toast()?.target === 'delete') {
-    <ng-container [ngTemplateOutlet]="toastContent"></ng-container>
-  }
-  <div class="form-actions">
-    <button type="button" (click)="deleteDialog.close()" [disabled]="deleting()" autofocus>Cancelar</button>
-    <button class="danger" type="button" (click)="deleteAppointment(deleteDialog)" [disabled]="deleting()">
-      {{ deleting() ? 'Excluindo…' : 'Excluir agendamento' }}
-    </button>
-  </div>
-</dialog>
