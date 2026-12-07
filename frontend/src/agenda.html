@@ -149,13 +149,13 @@
       <h2 id="editor-title">{{ editing() ? 'Editar agendamento' : 'Novo agendamento' }}</h2>
       <fieldset [disabled]="saving()">
         <legend>Cliente</legend>
-        <label>Nome<input #clientName formControlName="clientName" (input)="restrictName(clientName, 'clientName')" required autofocus></label>
+        <label>Nome<input formControlName="clientName" required autofocus></label>
         <label>CPF<input #clientCpf formControlName="clientCpf" inputmode="numeric" placeholder="000.000.000-00" (input)="formatCpf(clientCpf, 'clientCpf')" required></label>
         <label class="wide">E-mail<input formControlName="email" type="email" required></label>
       </fieldset>
       <fieldset [disabled]="saving()">
         <legend>Profissional</legend>
-        <label>Nome<input #professionalName formControlName="professionalName" (input)="restrictName(professionalName, 'professionalName')" required></label>
+        <label>Nome<input formControlName="professionalName" required></label>
         <label>CPF<input #professionalCpf formControlName="professionalCpf" inputmode="numeric" placeholder="000.000.000-00" (input)="formatCpf(professionalCpf, 'professionalCpf')" required></label>
       </fieldset>
       <fieldset [disabled]="saving()">
