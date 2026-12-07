@@ -39,6 +39,8 @@ Como referência, a listagem passa pela rota HTTP, pelo serviço de agendamentos
 
 ## Validação e entrega
 
+Antes de um commit solicitado ou em uma revisão da API, use a skill [bookflow-code-review](.agents/skills/bookflow-code-review/SKILL.md).
+
 - Backend sem banco — `uv run --locked pytest -m "not integration"`.
 - Persistência e concorrência — suba o serviço descartável `db-test`, configure `TEST_DATABASE_URL` conforme o README e rode `uv run --locked pytest`. A suíte cria um banco isolado por execução.
 - Frontend — em `frontend/`, rode `npm ci`, `npm test` e `npm run build`.
