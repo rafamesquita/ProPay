@@ -1,14 +1,23 @@
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Generic, TypeVar
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, EmailStr, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, EmailStr, StringConstraints, field_validator
 
 from app.application.appointments import BookingRequest
 from app.domain.appointments import Client as BookingClient, Cpf, Person as BookingPerson
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+def require_date_format(value: object) -> object:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Informe uma data no formato AAAA-MM-DD")
+    return value
+
+
+FilterDate = Annotated[date, BeforeValidator(require_date_format)]
 
 
 class ErrorResponse(BaseModel):

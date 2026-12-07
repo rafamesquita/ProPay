@@ -179,3 +179,55 @@ def test_invalid_pagination(api, field, value):
     response = api.get("/appointments", params={field: value})
     assert response.status_code == 422
     assert response.json()["fields"] == [field]
+
+def test_search_matches_client_and_professional_without_accents(api):
+    desired = booking()
+    desired["client"]["name"] = "João de Sá"
+    desired["professional"]["name"] = "Lúcia Andrade"
+    first = api.post("/appointments", json=desired)
+    other = api.post("/appointments", json=booking("15:00", "16:00", cpf="12345678909"))
+    assert first.status_code == other.status_code == 201
+    for query in ("  JOAO  ", "lúcia", "444.777", "11144477735"):
+        response = api.get("/appointments", params={"q": query, "page_size": 1})
+        assert response.status_code == 200, response.text
+        assert response.json()["items"] == [first.json()]
+        assert response.json()["total"] == 1
+    assert api.get("/appointments", params={"q": "%"}).json()["items"] == []
+
+
+def test_search_by_client_cpf(api):
+    desired = api.post("/appointments", json=booking())
+    data = booking("15:00", "16:00")
+    data["client"]["cpf"] = "12345678909"
+    assert api.post("/appointments", json=data).status_code == desired.status_code == 201
+    assert api.get("/appointments", params={"q": "529.982.247-25"}).json()["items"] == [desired.json()]
+
+
+def test_date_filter_uses_local_day_and_combines_with_search(api):
+    def schedule(name, start, end):
+        data = booking()
+        data["client"]["name"] = name
+        data["starts_at"], data["ends_at"] = start, end
+        response = api.post("/appointments", json=data)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    previous = schedule("Anterior", "2099-01-11T02:59:00Z", "2099-01-11T03:00:00Z")
+    first = schedule("João", "2099-01-11T03:00:00Z", "2099-01-11T03:01:00Z")
+    last = schedule("Maria", "2099-01-12T02:59:00Z", "2099-01-12T03:00:00Z")
+    schedule("João", "2099-01-12T03:00:00Z", "2099-01-12T03:01:00Z")
+
+    filters = {"date": "2099-01-11"}
+    assert api.get("/appointments", params=filters).json()["items"] == [first, last]
+    assert api.get("/appointments", params={**filters, "timezone": "UTC"}).json()["items"] == [previous, first]
+    assert api.get("/appointments", params={**filters, "q": "Joao"}).json()["items"] == [first]
+
+
+@pytest.mark.parametrize(("params", "field"), [
+    ({"date": "2099-02-30"}, "date"),
+    ({"date": "2099-01-11", "timezone": "invalid/zone"}, "timezone"),
+])
+def test_invalid_filters(api, params, field):
+    response = api.get("/appointments", params=params)
+    assert response.status_code == 422
+    assert response.json()["fields"] == [field]
