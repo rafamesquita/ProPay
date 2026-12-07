@@ -15,10 +15,10 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def api(monkeypatch, db):
+def api(monkeypatch, db, auth_headers):
     monkeypatch.setattr(database, "engine", db)
     monkeypatch.setitem(app.dependency_overrides, utc_now, lambda: datetime(2099, 1, 10, 12, tzinfo=UTC))
-    with TestClient(app) as client:
+    with TestClient(app, headers=auth_headers) as client:
         yield client
 
 

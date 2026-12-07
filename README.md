@@ -66,6 +66,12 @@ uv run uvicorn app.main:app --reload
 
 A API fica disponível em http://localhost:8000.
 
+## Autenticação da API
+
+Gere o token na raiz do repositório com `python scripts/generate_api_token.py`. No PowerShell, acrescente `| Set-Clipboard` para copiar o token diretamente. O script salva apenas o hash em `.secrets/api/bookflow_token.sha256`. Gere outro token para revogar o anterior. Guarde o valor original fora do Git.
+
+No Swagger, clique em **Authorize** e informe o token. Um cliente HTTP deve enviá-lo em `Authorization: Bearer <token>`. As rotas de agendamento retornam `401` para credencial ausente ou inválida e `503` se o hash ainda não estiver configurado. `GET /health` é público.
+
 ## Documentação Swagger
 
 - Swagger UI: http://localhost:8000/docs

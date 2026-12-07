@@ -7,17 +7,21 @@ from pydantic import AwareDatetime
 
 from app.application.appointments import AppointmentService, utc_now
 from app.dependencies import appointment_service
-from app.http.schemas import Appointment, AppointmentInput, AppointmentPage, ErrorResponse, FilterDate
+from app.http.auth import require_token
+from app.http.schemas import Appointment, AppointmentInput, AppointmentPage, AuthenticationErrorResponse, ErrorResponse, FilterDate
 
 NOT_FOUND = {"model": ErrorResponse, "description": "Agendamento não encontrado"}
 
 router = APIRouter(
     prefix="/appointments",
     tags=["appointments"],
+    dependencies=[Depends(require_token)],
     responses={
+        401: {"model": AuthenticationErrorResponse, "description": "Token de acesso ausente ou inválido"},
         422: {"model": ErrorResponse, "description": "Dados da requisição inválidos"},
         429: {"model": ErrorResponse, "description": "Limite de requisições excedido"},
         500: {"model": ErrorResponse, "description": "Falha na operação de banco"},
+        503: {"model": AuthenticationErrorResponse, "description": "Acesso à agenda ainda não configurado"},
     },
 )
 Service = Annotated[AppointmentService, Depends(appointment_service)]

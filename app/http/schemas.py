@@ -26,6 +26,10 @@ class ErrorResponse(BaseModel):
     fields: list[str]
 
 
+class AuthenticationErrorResponse(BaseModel):
+    detail: str
+
+
 class Person(BaseModel):
     name: Name
     cpf: str
