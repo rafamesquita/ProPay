@@ -110,7 +110,7 @@ Exemplo de resposta `422` para CPF inválido.
 {"code": "VALIDATION_ERROR", "message": "Verifique os campos informados.", "fields": ["client.cpf"]}
 ```
 
-POST e PUT recebem o mesmo formato de JSON.
+POST e PUT recebem o mesmo formato de JSON. O PUT pode reagendar uma consulta cujo horário original já passou, desde que o início informado seja agora ou no futuro e o novo intervalo respeite as regras de conflito.
 
 Para evitar sobrescrever outra edição, envie no PUT o parâmetro `expected_updated_at` com o valor de `updated_at` recebido ao consultar o agendamento. A agenda faz isso automaticamente. A API compara a versão após obter o bloqueio da linha. Em caso de `412`, a agenda mantém os dados do formulário e permite reabrir a edição com a versão atual. O parâmetro é opcional para clientes existentes.
 
@@ -180,7 +180,7 @@ Se quiser rodar só a integração, acrescente `-m integration`. Se mudar `TEST_
 
 | Área | Arquivo e cenários |
 | --- | --- |
-| Domínio | [Testes de agendamento sem banco](tests/test_appointment_domain.py) cobrem limites do intervalo, bloqueio de edição, versão e proteção de CPF e e-mail na lista de mudanças. |
+| Domínio | [Testes de agendamento sem banco](tests/test_appointment_domain.py) cobrem limites do intervalo, versão e proteção de CPF e e-mail na lista de mudanças. |
 | Validação | [Testes de entrada](tests/test_appointment_validation.py) cobrem datas passadas, intervalos inválidos, fuso obrigatório e dados de cliente e profissional. |
 | PostgreSQL | [Testes de agendamento](tests/test_appointments.py) cobrem persistência, ordenação, filtros, conflitos, adjacência, exclusão e rollback. Os cenários concorrentes verificam que só uma reserva incompatível é gravada e que edições concorrentes preservam a sequência do histórico. A suíte também verifica a restrição ao gravar diretamente no PostgreSQL, a equivalência de fusos e a paginação filtrada. |
 | Token | [Testes de autenticação](tests/test_auth.py) cobrem token ausente ou inválido, configuração ausente e invalidação do token ao trocar o hash. |

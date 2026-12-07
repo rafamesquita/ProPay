@@ -88,8 +88,7 @@
                   <td>{{ time(item.ends_at) }}<small>{{ date(item.ends_at) }}</small></td>
                 <td>
                   <div class="row-actions">
-                    <button type="button" [disabled]="!canEdit(item)"
-                      [attr.title]="canEdit(item) ? null : 'Agendamento já iniciado'"
+                    <button type="button"
                       (click)="$event.stopPropagation(); open(editor, item)"
                       [attr.aria-label]="'Editar consulta de ' + item.client.name">Editar</button>
                     <button class="icon-button delete-button" type="button" title="Excluir agendamento"
@@ -255,19 +254,4 @@
     }
   }
   <div class="form-actions"><button type="button" (click)="historyDetails.close()" autofocus>Fechar</button></div>
-</dialog>
-
-<dialog #deleteDialog class="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"
-  (cancel)="deleting() && $event.preventDefault()">
-  <h2 id="delete-title">Excluir agendamento?</h2>
-  <p id="delete-description">A consulta de {{ pendingDelete()?.client?.name }} será removida e o horário ficará disponível.</p>
-  @if (toast()?.target === 'delete') {
-    <ng-container [ngTemplateOutlet]="toastContent"></ng-container>
-  }
-  <div class="form-actions">
-    <button type="button" (click)="deleteDialog.close()" [disabled]="deleting()" autofocus>Cancelar</button>
-    <button class="danger" type="button" (click)="deleteAppointment(deleteDialog)" [disabled]="deleting()">
-      {{ deleting() ? 'Excluindo…' : 'Excluir agendamento' }}
-    </button>
-  </div>
 </dialog>

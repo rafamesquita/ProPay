@@ -1,11 +1,10 @@
-from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime
 
-from app.application.appointments import AppointmentService, utc_now
+from app.application.appointments import AppointmentService, Clock, utc_now
 from app.dependencies import appointment_service
 from app.http.auth import require_token
 from app.http.schemas import (
@@ -28,7 +27,13 @@ router = APIRouter(
     },
 )
 Service = Annotated[AppointmentService, Depends(appointment_service)]
-Now = Annotated[datetime, Depends(utc_now)]
+
+
+def request_clock() -> Clock:
+    return utc_now
+
+
+RequestClock = Annotated[Clock, Depends(request_clock)]
 
 
 WRITE_ERRORS = {
@@ -40,23 +45,23 @@ WRITE_ERRORS = {
     **WRITE_ERRORS,
     409: {"model": ErrorResponse, "description": "Sobreposição de horários para o mesmo profissional"},
 })
-def create(data: AppointmentInput, service: Service, now: Now) -> Appointment:
-    return Appointment.model_validate(service.create(data.to_booking_request(), now), from_attributes=True)
+def create(data: AppointmentInput, service: Service, clock: RequestClock) -> Appointment:
+    return Appointment.model_validate(service.create(data.to_booking_request(), clock), from_attributes=True)
 
 
 @router.put("/{appointment_id}", responses={
     **WRITE_ERRORS,
-    409: {"model": ErrorResponse, "description": "Conflito de horário ou agendamento já iniciado"},
+    409: {"model": ErrorResponse, "description": "Conflito de horário"},
     404: NOT_FOUND,
     412: {"model": ErrorResponse, "description": "O agendamento foi alterado por outra edição"},
 })
 def update(
-    appointment_id: UUID, data: AppointmentInput, service: Service, now: Now,
+    appointment_id: UUID, data: AppointmentInput, service: Service, clock: RequestClock,
     expected_updated_at: Annotated[AwareDatetime | None, Query(
         description="Valor de updated_at recebido ao abrir a edição",
     )] = None,
 ) -> Appointment:
-    appointment = service.update(appointment_id, data.to_booking_request(), now, expected_updated_at=expected_updated_at)
+    appointment = service.update(appointment_id, data.to_booking_request(), clock, expected_updated_at=expected_updated_at)
     return Appointment.model_validate(appointment, from_attributes=True)
 
 
