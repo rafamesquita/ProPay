@@ -1,14 +1,17 @@
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Generic, Protocol, TypeVar
+from typing import Generic, Literal, Protocol, TypeVar
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.domain.appointments import (
     Appointment, AppointmentDetails, AppointmentError, AppointmentNotFound, AppointmentPeriod, AppointmentProblem,
-    Client, Person,
+    Change, Client, Person,
 )
+
+Item = TypeVar("Item")
+Operation = Literal["created", "updated", "deleted"]
 
 
 @dataclass(frozen=True)
@@ -24,9 +27,6 @@ class BookingRequest:
         return AppointmentDetails(self.client, self.professional, AppointmentPeriod(self.starts_at, self.ends_at))
 
 
-Item = TypeVar("Item")
-
-
 @dataclass(frozen=True)
 class Page(Generic[Item]):
     items: list[Item]
@@ -39,6 +39,16 @@ class Page(Generic[Item]):
         return (self.total + self.page_size - 1) // self.page_size
 
 
+@dataclass(frozen=True)
+class HistoryEvent:
+    id: int
+    appointment_id: UUID
+    operation: Operation
+    occurred_at: datetime
+    changes: list[Change]
+    appointment: Appointment | None
+
+
 class RetryableWrite(Exception):
     """A transação foi revertida e pode ser repetida."""
 
@@ -48,8 +58,9 @@ class AppointmentWriter(Protocol):
 
     def save(self, appointment_id: UUID, details: AppointmentDetails, *, update: bool) -> Appointment: ...
 
+    def delete(self, appointment_id: UUID) -> Appointment | None: ...
 
-    def delete(self, appointment_id: UUID) -> bool: ...
+    def record_history(self, appointment: Appointment, operation: Operation, changes: list[Change]) -> None: ...
 
 
 class AppointmentRepository(Protocol):
@@ -58,6 +69,8 @@ class AppointmentRepository(Protocol):
     def list_appointments(
         self, *, query: str, bounds: tuple[datetime, datetime] | None, page: int, page_size: int,
     ) -> Page[Appointment]: ...
+
+    def list_history(self, *, appointment_id: UUID | None, page: int, page_size: int) -> Page[HistoryEvent]: ...
 
 
 class AppointmentService:
@@ -90,19 +103,25 @@ class AppointmentService:
         update: bool, expected_updated_at: datetime | None,
     ) -> Appointment:
         with self.repository.transaction() as writer:
+            changes: list[Change] = []
             if update:
                 previous = writer.lock(appointment_id)
                 if previous is None:
                     raise AppointmentNotFound()
                 previous.validate_for_edit(now, expected_updated_at)
-                if AppointmentDetails(previous.client, previous.professional, previous.period) == details:
+                changes = previous.changes_to(details)
+                if not changes:
                     return previous
-            return writer.save(appointment_id, details, update=update)
+            appointment = writer.save(appointment_id, details, update=update)
+            writer.record_history(appointment, "updated" if update else "created", changes)
+            return appointment
 
     def delete(self, appointment_id: UUID) -> None:
         with self.repository.transaction() as writer:
-            if not writer.delete(appointment_id):
+            deleted = writer.delete(appointment_id)
+            if deleted is None:
                 raise AppointmentNotFound()
+            writer.record_history(deleted, "deleted", [])
 
     def list_appointments(
         self, *, query: str | None, day: date | None, timezone: str, page: int, page_size: int,
@@ -111,6 +130,9 @@ class AppointmentService:
         return self.repository.list_appointments(
             query=(query or "").strip(), bounds=bounds, page=page, page_size=page_size,
         )
+
+    def list_history(self, *, appointment_id: UUID | None, page: int, page_size: int) -> Page[HistoryEvent]:
+        return self.repository.list_history(appointment_id=appointment_id, page=page, page_size=page_size)
 
 
 def _day_bounds(day: date, timezone: str) -> tuple[datetime, datetime]:

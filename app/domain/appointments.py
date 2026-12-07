@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import TypedDict
 from uuid import UUID
 
 
@@ -61,6 +62,12 @@ class Client(Person):
     email: str
 
 
+class Change(TypedDict, total=False):
+    field: str
+    before: str
+    after: str
+
+
 @dataclass(frozen=True)
 class AppointmentPeriod:
     starts_at: datetime
@@ -92,6 +99,33 @@ class AppointmentDetails:
     @property
     def ends_at(self) -> datetime:
         return self.period.ends_at
+
+    def changes_to(self, updated: "AppointmentDetails") -> list[Change]:
+        fields = (
+            ("client.name", self.client.name, updated.client.name, True),
+            ("client.cpf", self.client.cpf, updated.client.cpf, False),
+            ("client.email", self.client.email, updated.client.email, False),
+            ("professional.name", self.professional.name, updated.professional.name, True),
+            ("professional.cpf", self.professional.cpf, updated.professional.cpf, False),
+            ("starts_at", self.starts_at, updated.starts_at, True),
+            ("ends_at", self.ends_at, updated.ends_at, True),
+        )
+        changes: list[Change] = []
+        for field, before, after, disclose in fields:
+            if before == after:
+                continue
+            change: Change = {"field": field}
+            if disclose:
+                change.update(before=_history_value(before), after=_history_value(after))
+            changes.append(change)
+        return changes
+
+
+def _history_value(value: str | datetime) -> str:
+    if isinstance(value, datetime):
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    return value
+
 
 @dataclass(frozen=True)
 class Appointment(AppointmentDetails):

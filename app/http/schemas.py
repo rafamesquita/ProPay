@@ -1,6 +1,6 @@
 import re
 from datetime import UTC, date, datetime
-from typing import Annotated, Generic, TypeVar
+from typing import Annotated, Generic, Literal, TypeVar
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, EmailStr, StringConstraints, field_validator
@@ -109,4 +109,28 @@ class Page(BaseModel, Generic[PageItem]):
 
 
 class AppointmentPage(Page[Appointment]):
+    pass
+
+
+class AppointmentChange(BaseModel):
+    field: str
+    before: str | None = None
+    after: str | None = None
+
+
+class AppointmentHistoryEvent(BaseModel):
+    id: int
+    appointment_id: UUID
+    operation: Literal["created", "updated", "deleted"]
+    occurred_at: AwareDatetime
+    changes: list[AppointmentChange]
+    appointment: Appointment | None = None
+
+    @field_validator("occurred_at")
+    @classmethod
+    def timestamp_to_utc(cls, value: datetime) -> datetime:
+        return value.astimezone(UTC)
+
+
+class AppointmentHistoryPage(Page[AppointmentHistoryEvent]):
     pass

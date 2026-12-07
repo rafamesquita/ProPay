@@ -12,7 +12,7 @@
 | --- | --- |
 | Contrato HTTP | [app/http/routes.py](app/http/routes.py), [app/http/schemas.py](app/http/schemas.py) e [tests/test_appointment_validation.py](tests/test_appointment_validation.py) |
 | Regras de agendamento e edição | [app/domain/appointments.py](app/domain/appointments.py) e [tests/test_appointment_domain.py](tests/test_appointment_domain.py) |
-| Casos de uso, persistência e concorrência | [app/application/appointments.py](app/application/appointments.py), [app/infrastructure/appointments.py](app/infrastructure/appointments.py), [migrations/](migrations/) e [tests/test_appointments.py](tests/test_appointments.py) |
+| Casos de uso, persistência, concorrência e histórico | [app/application/appointments.py](app/application/appointments.py), [app/infrastructure/appointments.py](app/infrastructure/appointments.py), [migrations/](migrations/) e [tests/test_appointments.py](tests/test_appointments.py) |
 | Token, limites, erros e saúde | [app/http/](app/http/), [app/main.py](app/main.py) e os testes correspondentes |
 | Contrato HTTP consumido pela agenda | [Serviço Angular](frontend/src/appointments-api.service.ts) |
 | Formulários, horários locais e navegação | [frontend/src/main.ts](frontend/src/main.ts), [frontend/src/agenda.html](frontend/src/agenda.html) e [frontend/src/local-time.ts](frontend/src/local-time.ts) |
@@ -32,7 +32,7 @@ Como referência, a listagem passa pela rota HTTP, pelo serviço de agendamentos
 
 - Use os Value Objects `Cpf` e `AppointmentPeriod` para a forma canônica do CPF e para períodos com fuso e duração positiva. A API devolve instantes em UTC. O filtro de data usa a data de início no fuso solicitado.
 - A constraint de exclusão do PostgreSQL impede sobreposição para o mesmo profissional, inclusive com requisições concorrentes. A faixa `[início, fim)` permite horários consecutivos.
-- Na edição, preserve o bloqueio de linha antes de verificar `expected_updated_at`. Uma falha ou edição obsoleta deve deixar os dados originais intactos.
+- Na edição, preserve o bloqueio de linha antes de verificar `expected_updated_at`. Uma falha ou edição obsoleta deve deixar os dados originais intactos. Grave a alteração e o evento de histórico na mesma transação.
 - Conte e filtre no PostgreSQL antes de paginar. Use início e ID para desempatar a lista de agendamentos.
 - Rotas de agendamento exigem token. O `/health` fica público. Use dados sintéticos e proteja o token, o hash, o `.env`, CPFs e e-mails em logs, testes e commits.
 - Alterações de esquema entram em uma migration numerada nova. Mantenha o Compose padrão apto a rodar somente a API e o banco, com o Angular no perfil `frontend`.

@@ -8,7 +8,10 @@ from pydantic import AwareDatetime
 from app.application.appointments import AppointmentService, utc_now
 from app.dependencies import appointment_service
 from app.http.auth import require_token
-from app.http.schemas import Appointment, AppointmentInput, AppointmentPage, AuthenticationErrorResponse, ErrorResponse, FilterDate
+from app.http.schemas import (
+    Appointment, AppointmentHistoryPage, AppointmentInput, AppointmentPage,
+    AuthenticationErrorResponse, ErrorResponse, FilterDate,
+)
 
 NOT_FOUND = {"model": ErrorResponse, "description": "Agendamento não encontrado"}
 
@@ -61,6 +64,17 @@ def update(
 def delete(appointment_id: UUID, service: Service) -> Response:
     service.delete(appointment_id)
     return Response(status_code=204)
+
+
+@router.get("/history", response_model_exclude_none=True)
+def history(
+    service: Service,
+    appointment_id: Annotated[UUID | None, Query(description="ID do agendamento")] = None,
+    page: Annotated[int, Query(ge=1, description="Número da página")] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100, description="Eventos por página")] = 5,
+) -> AppointmentHistoryPage:
+    result = service.list_history(appointment_id=appointment_id, page=page, page_size=page_size)
+    return AppointmentHistoryPage.model_validate(result, from_attributes=True)
 
 
 @router.get("")

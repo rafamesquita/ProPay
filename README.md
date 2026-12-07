@@ -127,6 +127,14 @@ Use `q` para buscar por nome ou CPF do cliente ou profissional. O filtro `date` 
 
 Use `DELETE /appointments/{appointment_id}`. Uma exclusão bem-sucedida retorna `204` sem corpo e libera o horário. Um identificador válido sem agendamento retorna `404`.
 
+## Consultar o histórico de agendamentos
+
+Use `GET /appointments/history` com o token Bearer. O filtro opcional `appointment_id` retorna os eventos de uma consulta, mesmo após sua exclusão. Use `page` a partir de 1 e `page_size` de 1 a 100 (padrão 5). Os eventos mais recentes vêm primeiro.
+
+Cada evento registra a operação, a data em UTC, os dados do agendamento no momento do evento e os campos alterados. Na edição, o histórico registra os valores anterior e novo de nomes e horários. Para CPF e e-mail, a lista de mudanças indica apenas o campo alterado. Uma edição sem mudanças mantém a versão e o histórico. A alteração e o evento são gravados na mesma transação.
+
+A migration adiciona o histórico sem gerar eventos retroativos. Uma consulta que já existia pode ter histórico vazio.
+
 ## Limites da API
 
 O FastAPI limita o tráfego por IP da conexão e por processo. Os padrões são 20 requisições por segundo por IP com rajada de 40, e 80 por segundo no total com rajada de 120. Ajuste `BOOKFLOW_IP_RATE`, `BOOKFLOW_IP_BURST`, `BOOKFLOW_GLOBAL_RATE` e `BOOKFLOW_GLOBAL_BURST` no `.env`. A API devolve `429` com `Retry-After` ao exceder a cota, e `413` para corpos de POST ou PUT acima de 16 KiB. Esses limites protegem o processo da API. Ataques volumétricos exigem mitigação na borda.
