@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.application.appointments import utc_now
 from app.infrastructure import database
@@ -425,3 +425,85 @@ def test_history_migration_preserves_existing_appointments(api, db):
     assert first["operation"] == "updated"
     assert first["appointment"] == edited.json()
     assert first["changes"][0]["before"] == original["starts_at"]
+
+
+def test_list_paginates_filtered_results_in_stable_order(api):
+    first = created(api, booking())
+    second = created(api, booking(cpf="529.982.247-25"))
+    another = booking("15:00", "16:00")
+    another["client"]["name"] = "Fora da busca"
+    created(api, another)
+    ordered = sorted([first, second], key=lambda item: item["id"])
+
+    filters = {"q": "Pessoa de teste", "date": "2099-01-10", "page_size": 1}
+    for page, items in enumerate(([ordered[0]], [ordered[1]], []), start=1):
+        response = api.get("/appointments", params={**filters, "page": page})
+        assert response.status_code == 200
+        assert response.json() == {
+            "items": items, "page": page, "page_size": 1, "total": 2, "total_pages": 2,
+        }
+
+
+def test_concurrent_edits_cannot_move_two_appointments_to_overlapping_periods(api, db):
+    originals = [created(api, booking("13:00", "14:00")), created(api, booking("14:00", "15:00"))]
+    proposals = [booking("16:00", "17:00"), booking("16:30", "17:30")]
+    barrier = Barrier(2)
+    worker = local()
+
+    def before_update(_connection, _cursor, statement, *_args):
+        if statement.lstrip().startswith("UPDATE appointments") and not getattr(worker, "synchronized", False):
+            worker.synchronized = True
+            barrier.wait(timeout=10)
+
+    event.listen(db, "before_cursor_execute", before_update)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            requests = [
+                executor.submit(api.put, f"/appointments/{row['id']}", json=payload)
+                for row, payload in zip(originals, proposals, strict=True)
+            ]
+            responses = [request.result(timeout=20) for request in requests]
+    finally:
+        event.remove(db, "before_cursor_execute", before_update)
+
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    saved = {row["id"]: row for row in api.get("/appointments").json()["items"]}
+    for original, response in zip(originals, responses, strict=True):
+        appointment_id = original["id"]
+        events = api.get("/appointments/history", params={"appointment_id": appointment_id}).json()["items"]
+        if response.status_code == 409:
+            assert response.json()["code"] == "APPOINTMENT_CONFLICT"
+            assert saved[appointment_id] == original
+            assert [event["operation"] for event in events] == ["created"]
+        else:
+            assert saved[appointment_id] == response.json()
+            assert [event["operation"] for event in events] == ["updated", "created"]
+
+
+def test_equivalent_instants_conflict_across_time_zones(api):
+    original = created(api, booking())
+    equivalent = booking()
+    equivalent["starts_at"] = "2099-01-10T11:00:00-03:00"
+    equivalent["ends_at"] = "2099-01-10T12:00:00-03:00"
+
+    response = api.post("/appointments", json=equivalent)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "APPOINTMENT_CONFLICT"
+    assert api.get("/appointments").json()["items"] == [original]
+
+
+def test_direct_database_write_enforces_exclusion(api, db):
+    created(api, booking())
+    with pytest.raises(IntegrityError) as violation:
+        with db.begin() as connection:
+            connection.execute(text("""
+                INSERT INTO appointments (
+                    id, client_name, client_cpf, client_email, professional_name,
+                    professional_cpf, starts_at, ends_at
+                )
+                SELECT :id, client_name, client_cpf, client_email, professional_name,
+                       professional_cpf, starts_at, ends_at FROM appointments
+            """), {"id": uuid4()})
+    assert violation.value.orig.sqlstate == "23P01"
+    assert violation.value.orig.diag.constraint_name == "appointments_professional_no_overlap"
