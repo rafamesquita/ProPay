@@ -4,14 +4,17 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, vi
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { catchError, debounceTime, EMPTY, Subject, Subscription, switchMap, tap } from 'rxjs';
+import { catchError, debounceTime, EMPTY, Observable, Subject, Subscription, switchMap, tap } from 'rxjs';
 
 import { AppointmentsApiService } from './appointments-api.service';
 import type { Appointment, AppointmentHistoryEvent, AppointmentInput, Page } from './appointments-api.service';
 
 import { localInput, resolveLocalTime } from './local-time';
 
-const emptyPage: Page<Appointment> = { items: [], page: 1, page_size: 1, total: 0, total_pages: 0 };
+type AgendaTab = 'appointments' | 'history';
+type AgendaItem = Appointment | AppointmentHistoryEvent;
+
+const emptyPage: Page<AgendaItem> = { items: [], page: 1, page_size: 1, total: 0, total_pages: 0 };
 const emptyFilters = { q: '', date: '' };
 const cpfLength = 11;
 const cpfPattern = /^[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}$/;
@@ -76,7 +79,11 @@ class AgendaComponent {
   readonly unlocked = computed(() => Boolean(this.token()));
   readonly checkingAccess = signal(false);
   readonly accessError = signal('');
+  readonly activeTab = signal<AgendaTab>('appointments');
   readonly pagination = signal(emptyPage);
+  readonly appointments = computed(() => this.pagination().items.filter(item => 'client' in item));
+  readonly historyEvents = computed(() => this.pagination().items.filter(item => 'operation' in item));
+  readonly selectedHistoryEvent = signal<AppointmentHistoryEvent | null>(null);
   readonly loading = signal(false);
   readonly listError = signal('');
   readonly saving = signal(false);
@@ -120,6 +127,7 @@ class AgendaComponent {
       .subscribe(() => this.applyFilters());
 
     effect(onCleanup => {
+      this.activeTab();
       const panel = this.schedule()?.nativeElement;
       if (!panel) return;
       const table = panel.querySelector<HTMLElement>('.table-wrap')!;
@@ -180,6 +188,8 @@ class AgendaComponent {
     this.pageRequests.next(null);
     this.writeRequest?.unsubscribe();
     this.clearHistory();
+    this.activeTab.set('appointments');
+    this.selectedHistoryEvent.set(null);
     this.host.nativeElement.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
     this.form.reset();
     this.editing.set(null);
@@ -267,6 +277,22 @@ class AgendaComponent {
         this.historyError.set('Não foi possível carregar o histórico.');
       },
     });
+  }
+
+  selectTab(tab: AgendaTab): void {
+    if (tab === this.activeTab()) return;
+    this.activeTab.set(tab);
+    this.pagination.set(emptyPage);
+    this.load(1);
+  }
+
+  openHistoryDetails(dialog: HTMLDialogElement, event: AppointmentHistoryEvent): void {
+    this.selectedHistoryEvent.set(event);
+    dialog.showModal();
+  }
+
+  displayCpf(value: string): string {
+    return maskCpf(value);
   }
 
   clearHistory(): void {
@@ -439,7 +465,7 @@ class AgendaComponent {
     const current = this.appliedFilters();
     if (current.q === query && current.date === date) return;
     this.appliedFilters.set({ q: query, date });
-    this.load(1);
+    if (this.activeTab() === 'appointments') this.load(1);
   }
 
   private list(token: string, page: number) {
@@ -451,7 +477,11 @@ class AgendaComponent {
   private requestPage(page: number) {
     this.loading.set(true);
     this.listError.set('');
-    return this.list(this.token(), page).pipe(
+    const history = this.activeTab() === 'history';
+    const request: Observable<Page<AgendaItem>> = history
+      ? this.api.history(this.token(), page, this.pageSize)
+      : this.list(this.token(), page);
+    return request.pipe(
       tap(result => {
         const lastPage = Math.max(1, result.total_pages);
         if (page > lastPage) {
@@ -464,7 +494,7 @@ class AgendaComponent {
       catchError((error: HttpErrorResponse) => {
         this.loading.set(false);
         if (error.status === 401) this.lock('Informe um token válido para continuar.');
-        else this.listError.set('Não foi possível carregar a agenda.');
+        else this.listError.set(history ? 'Não foi possível carregar o histórico.' : 'Não foi possível carregar a agenda.');
         return EMPTY;
       }),
     );

@@ -29,7 +29,7 @@
       <h1 id="title">Agenda de consultas</h1>
       <p class="muted">Consulte os horários dos profissionais.</p>
     </div>
-    @if (unlocked()) {
+    @if (unlocked() && activeTab() === 'appointments') {
       <button class="primary" type="button" (click)="open(editor)"><span aria-hidden="true">＋</span> Novo agendamento</button>
     }
   </section>
@@ -47,26 +47,35 @@
   } @else {
     <section #schedule class="panel agenda-panel" aria-label="Agenda">
       <div class="toolbar">
-        <h2>Agendamentos</h2>
-        <div class="filters" [formGroup]="filterForm">
-          <label class="search">
-            <span class="sr-only">Buscar por nome ou CPF</span>
-            <input type="search" formControlName="q" maxlength="200" placeholder="Buscar por nome ou CPF">
-          </label>
-          <label>
-            <span class="sr-only">Filtrar pela data de início</span>
-            <input type="date" formControlName="date">
-          </label>
-          @if (filtering()) { <button type="button" (click)="clearFilters()">Limpar</button> }
-        </div>
+        <nav class="agenda-tabs" aria-label="Visualização da agenda">
+          <button type="button" [attr.aria-pressed]="activeTab() === 'appointments'"
+            (click)="selectTab('appointments')">Agendamentos</button>
+          <button type="button" [attr.aria-pressed]="activeTab() === 'history'"
+            (click)="selectTab('history')">Histórico</button>
+        </nav>
+        @if (activeTab() === 'appointments') {
+          <div class="filters" [formGroup]="filterForm">
+            <label class="search">
+              <span class="sr-only">Buscar por nome ou CPF</span>
+              <input type="search" formControlName="q" maxlength="200" placeholder="Buscar por nome ou CPF">
+            </label>
+            <label>
+              <span class="sr-only">Filtrar pela data de início</span>
+              <input type="date" formControlName="date">
+            </label>
+            @if (filtering()) { <button type="button" (click)="clearFilters()">Limpar</button> }
+          </div>
+        }
       </div>
       <span class="row-measure" aria-hidden="true"></span>
       <div class="table-wrap" [attr.aria-busy]="loading()">
-        <table aria-label="Agendamentos">
+        <table [class.history-table]="activeTab() === 'history'"
+          [attr.aria-label]="activeTab() === 'appointments' ? 'Agendamentos' : 'Histórico'">
+          @if (activeTab() === 'appointments') {
           <thead><tr><th>Cliente</th><th>Profissional</th><th>Início</th><th>Término</th><th class="actions-heading"><span class="sr-only">Ações</span></th></tr></thead>
           <tbody>
             @if (!loading() && !listError()) {
-              @for (item of pagination().items; track item.id) {
+              @for (item of appointments(); track item.id) {
                 <tr class="appointment-row" (click)="openHistory(historyDialog, item)">
                   <td>
                     <button class="history-link" type="button" [title]="item.client.name"
@@ -96,13 +105,32 @@
               }
             }
           </tbody>
+          } @else {
+          <thead><tr><th>Cliente</th><th>Evento</th><th>Data e hora</th></tr></thead>
+          <tbody>
+            @if (!loading() && !listError()) {
+              @for (event of historyEvents(); track event.id) {
+                <tr class="appointment-row" (click)="openHistoryDetails(historyDetails, event)">
+                  <td>
+                    @let clientName = event.appointment?.client?.name ?? 'Cliente indisponível';
+                    <button class="history-link" type="button" [title]="clientName"
+                      (click)="$event.stopPropagation(); openHistoryDetails(historyDetails, event)"
+                      [attr.aria-label]="'Detalhes do agendamento · ' + clientName">{{ clientName }}</button>
+                  </td>
+                  <td>{{ historyOperations[event.operation] }}</td>
+                  <td><time [attr.datetime]="event.occurred_at">{{ historyDate(event.occurred_at) }}</time></td>
+                </tr>
+              }
+            }
+          </tbody>
+          }
         </table>
         @if (loading()) {
-          <p class="empty" role="status">Carregando agendamentos…</p>
+          <p class="empty" role="status">{{ activeTab() === 'appointments' ? 'Carregando agendamentos…' : 'Carregando histórico…' }}</p>
         } @else if (listError()) {
           <div class="empty"><p role="alert">{{ listError() }}</p><button type="button" (click)="load()">Tentar novamente</button></div>
         } @else if (!pagination().items.length) {
-          <p class="empty" role="status">Nenhum agendamento encontrado.</p>
+          <p class="empty" role="status">{{ activeTab() === 'appointments' ? 'Nenhum agendamento encontrado.' : 'Nenhum evento registrado.' }}</p>
         }
       </div>
       <nav class="pagination" [class.pagination-hidden]="pagination().total_pages < 2" aria-label="Paginação">
@@ -203,5 +231,43 @@
       <button type="button" (click)="loadHistory()" [disabled]="historyLoading()">Carregar mais</button>
     }
     <button type="button" (click)="historyDialog.close()" autofocus>Fechar</button>
+  </div>
+</dialog>
+
+<dialog #historyDetails aria-labelledby="history-details-title" (close)="selectedHistoryEvent.set(null)">
+  <h2 id="history-details-title">Detalhes do agendamento</h2>
+  @if (selectedHistoryEvent(); as event) {
+    <p class="muted">{{ historyOperations[event.operation] }} · {{ historyDate(event.occurred_at) }}</p>
+    @if (event.appointment; as appointment) {
+      <dl class="appointment-details">
+        <div><dt>Cliente</dt><dd>{{ appointment.client.name }}</dd></div>
+        <div><dt>CPF do cliente</dt><dd>{{ displayCpf(appointment.client.cpf) }}</dd></div>
+        <div><dt>E-mail</dt><dd>{{ appointment.client.email }}</dd></div>
+        <div><dt>Profissional</dt><dd>{{ appointment.professional.name }}</dd></div>
+        <div><dt>CPF do profissional</dt><dd>{{ displayCpf(appointment.professional.cpf) }}</dd></div>
+        <div><dt>Início</dt><dd>{{ historyDate(appointment.starts_at) }}</dd></div>
+        <div><dt>Término</dt><dd>{{ historyDate(appointment.ends_at) }}</dd></div>
+        <div><dt>Criado em</dt><dd>{{ historyDate(appointment.created_at) }}</dd></div>
+        <div><dt>Atualizado em</dt><dd>{{ historyDate(appointment.updated_at) }}</dd></div>
+      </dl>
+    } @else {
+      <p>Os dados deste agendamento não estão disponíveis.</p>
+    }
+  }
+  <div class="form-actions"><button type="button" (click)="historyDetails.close()" autofocus>Fechar</button></div>
+</dialog>
+
+<dialog #deleteDialog class="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"
+  (cancel)="deleting() && $event.preventDefault()">
+  <h2 id="delete-title">Excluir agendamento?</h2>
+  <p id="delete-description">A consulta de {{ pendingDelete()?.client?.name }} será removida e o horário ficará disponível.</p>
+  @if (toast()?.target === 'delete') {
+    <ng-container [ngTemplateOutlet]="toastContent"></ng-container>
+  }
+  <div class="form-actions">
+    <button type="button" (click)="deleteDialog.close()" [disabled]="deleting()" autofocus>Cancelar</button>
+    <button class="danger" type="button" (click)="deleteAppointment(deleteDialog)" [disabled]="deleting()">
+      {{ deleting() ? 'Excluindo…' : 'Excluir agendamento' }}
+    </button>
   </div>
 </dialog>
