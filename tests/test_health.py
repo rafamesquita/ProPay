@@ -1,14 +1,16 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from app import database
+from app.infrastructure import database
 from app.main import app
 
 client = TestClient(app)
 
 
-def test_health_returns_ok_when_database_is_available():
-    # Requer o PostgreSQL do compose.yaml em execução (veja o README).
+@pytest.mark.integration
+def test_health_returns_ok_when_database_is_available(monkeypatch, db):
+    monkeypatch.setattr(database, "engine", db)
     response = client.get("/health")
 
     assert response.status_code == 200

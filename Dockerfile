@@ -6,6 +6,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY app app
+COPY migrations migrations
 RUN useradd --system --no-create-home bookflow
 USER bookflow
 ENV PATH="/app/.venv/bin:$PATH"

@@ -1,3 +1,6 @@
+x-database-environment: &database-environment
+  DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?defina POSTGRES_USER}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:?defina POSTGRES_DB}"
+
 services:
   db:
     image: postgres:18-alpine
@@ -15,15 +18,39 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
+  migrate:
     build: .
-    environment:
-      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?defina POSTGRES_USER}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:?defina POSTGRES_DB}"
-    ports:
-      - "127.0.0.1:${API_PORT:-8000}:8000"
+    environment: *database-environment
+    command: ["python", "-m", "app.migrate"]
     depends_on:
       db:
         condition: service_healthy
+
+  api:
+    build: .
+    environment: *database-environment
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  db-test:
+    profiles: ["test"]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: bookflow_test
+      POSTGRES_PASSWORD: bookflow_test
+      POSTGRES_DB: bookflow_test
+    ports:
+      - "127.0.0.1:${TEST_POSTGRES_PORT:-55432}:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookflow_test -d bookflow_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
 
 volumes:
   pgdata:

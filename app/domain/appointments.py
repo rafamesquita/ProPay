@@ -7,6 +7,7 @@ from uuid import UUID
 
 class AppointmentProblem(StrEnum):
     VALIDATION = "VALIDATION_ERROR"
+    CONFLICT = "APPOINTMENT_CONFLICT"
 
 
 class AppointmentError(Exception):
@@ -14,6 +15,11 @@ class AppointmentError(Exception):
         super().__init__(message)
         self.code = code
         self.field = field
+
+
+class AppointmentConflict(AppointmentError):
+    def __init__(self):
+        super().__init__(AppointmentProblem.CONFLICT, "O profissional já tem um agendamento nesse intervalo.")
 
 
 CPF_PATTERN = re.compile(r"(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})")
