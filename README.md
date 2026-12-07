@@ -2,7 +2,7 @@
 
 API backend para gerenciamento de agendamentos de consultas.
 
-Esta etapa do desafio entrega a criação, a edição e a listagem de agendamentos em FastAPI e PostgreSQL. O enunciado completo está em [CHALLENGE.md](CHALLENGE.md).
+Esta etapa do desafio entrega a criação, a edição, a listagem e a exclusão de agendamentos em FastAPI e PostgreSQL. O enunciado completo está em [CHALLENGE.md](CHALLENGE.md).
 
 ## Pré-requisitos
 
@@ -103,6 +103,10 @@ Use `PUT /appointments/{appointment_id}` com os dados completos da consulta. A A
 Use `GET /appointments` para receber a lista de consultas em ordem crescente de início. Quando duas consultas têm o mesmo início, o identificador desempata a ordem. A resposta inclui `items`, `page`, `page_size`, `total` e `total_pages`. Use `page` a partir de 1 e `page_size` entre 1 e 100 (padrão 20). Uma página sem resultados devolve `200` com `items` vazio.
 
 Use `q` para buscar por nome ou CPF do cliente ou profissional. O filtro `date` aceita uma data no formato `AAAA-MM-DD` e interpreta o início da consulta no fuso IANA de `timezone`, por padrão `America/Sao_Paulo`. A API combina os filtros antes de contar e paginar. A migration `002` habilita a busca por nome sem distinguir acentos.
+
+## Excluir um agendamento
+
+Use `DELETE /appointments/{appointment_id}`. Uma exclusão bem-sucedida retorna `204` sem corpo e libera o horário. Um identificador válido sem agendamento retorna `404`.
 
 ## Execução dos testes
 

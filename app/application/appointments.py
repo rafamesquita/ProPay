@@ -49,6 +49,9 @@ class AppointmentWriter(Protocol):
     def save(self, appointment_id: UUID, details: AppointmentDetails, *, update: bool) -> Appointment: ...
 
 
+    def delete(self, appointment_id: UUID) -> bool: ...
+
+
 class AppointmentRepository(Protocol):
     def transaction(self) -> AbstractContextManager[AppointmentWriter]: ...
 
@@ -95,6 +98,11 @@ class AppointmentService:
                 if AppointmentDetails(previous.client, previous.professional, previous.period) == details:
                     return previous
             return writer.save(appointment_id, details, update=update)
+
+    def delete(self, appointment_id: UUID) -> None:
+        with self.repository.transaction() as writer:
+            if not writer.delete(appointment_id):
+                raise AppointmentNotFound()
 
     def list_appointments(
         self, *, query: str | None, day: date | None, timezone: str, page: int, page_size: int,

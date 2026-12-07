@@ -231,3 +231,21 @@ def test_invalid_filters(api, params, field):
     response = api.get("/appointments", params=params)
     assert response.status_code == 422
     assert response.json()["fields"] == [field]
+
+
+def test_delete_removes_appointment_and_releases_period(api):
+    original = api.post("/appointments", json=booking())
+    assert original.status_code == 201, original.text
+    path = f"/appointments/{original.json()['id']}"
+
+    deleted = api.delete(path)
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert api.get("/appointments").json()["items"] == []
+    missing = api.delete(path)
+    assert missing.status_code == 404
+    assert missing.json()["code"] == "APPOINTMENT_NOT_FOUND"
+
+    replacement = api.post("/appointments", json=booking())
+    assert replacement.status_code == 201, replacement.text
+    assert replacement.json()["id"] != original.json()["id"]

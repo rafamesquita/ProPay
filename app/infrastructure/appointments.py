@@ -32,6 +32,7 @@ UPDATE = text("""
     RETURNING *
 """)
 
+DELETE = text("DELETE FROM appointments WHERE id = :id RETURNING id")
 LOCK_APPOINTMENT = text("SELECT * FROM appointments WHERE id = :id FOR UPDATE")
 
 
@@ -67,6 +68,11 @@ class PostgresAppointmentWriter:
             "ends_at": details.ends_at,
         }).one()
         return _to_appointment(row)
+
+
+    def delete(self, appointment_id: UUID) -> bool:
+        removed_id = self.connection.execute(DELETE, {"id": appointment_id}).scalar_one_or_none()
+        return removed_id is not None
 
 
 class PostgresAppointmentRepository:

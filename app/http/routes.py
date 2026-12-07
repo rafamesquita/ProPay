@@ -2,12 +2,14 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime
 
 from app.application.appointments import AppointmentService, utc_now
 from app.dependencies import appointment_service
 from app.http.schemas import Appointment, AppointmentInput, AppointmentPage, ErrorResponse, FilterDate
+
+NOT_FOUND = {"model": ErrorResponse, "description": "Agendamento não encontrado"}
 
 router = APIRouter(
     prefix="/appointments",
@@ -30,7 +32,7 @@ def create(data: AppointmentInput, service: Service, now: Now) -> Appointment:
 
 @router.put("/{appointment_id}", responses={
     409: {"model": ErrorResponse, "description": "Conflito de horário ou agendamento já iniciado"},
-    404: {"model": ErrorResponse, "description": "Agendamento não encontrado"},
+    404: NOT_FOUND,
     412: {"model": ErrorResponse, "description": "O agendamento foi alterado por outra edição"},
 })
 def update(
@@ -41,6 +43,12 @@ def update(
 ) -> Appointment:
     appointment = service.update(appointment_id, data.to_booking_request(), now, expected_updated_at=expected_updated_at)
     return Appointment.model_validate(appointment, from_attributes=True)
+
+
+@router.delete("/{appointment_id}", status_code=204, responses={404: NOT_FOUND})
+def delete(appointment_id: UUID, service: Service) -> Response:
+    service.delete(appointment_id)
+    return Response(status_code=204)
 
 
 @router.get("")
