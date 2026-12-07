@@ -1,8 +1,9 @@
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from typing import Protocol
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Generic, Protocol, TypeVar
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.domain.appointments import (
     Appointment, AppointmentDetails, AppointmentError, AppointmentNotFound, AppointmentPeriod, AppointmentProblem,
@@ -23,6 +24,21 @@ class BookingRequest:
         return AppointmentDetails(self.client, self.professional, AppointmentPeriod(self.starts_at, self.ends_at))
 
 
+Item = TypeVar("Item")
+
+
+@dataclass(frozen=True)
+class Page(Generic[Item]):
+    items: list[Item]
+    page: int
+    page_size: int
+    total: int
+
+    @property
+    def total_pages(self) -> int:
+        return (self.total + self.page_size - 1) // self.page_size
+
+
 class RetryableWrite(Exception):
     """A transação foi revertida e pode ser repetida."""
 
@@ -33,10 +49,15 @@ class AppointmentWriter(Protocol):
     def save(self, appointment_id: UUID, details: AppointmentDetails, *, update: bool) -> Appointment: ...
 
 
+    def delete(self, appointment_id: UUID) -> bool: ...
+
+
 class AppointmentRepository(Protocol):
     def transaction(self) -> AbstractContextManager[AppointmentWriter]: ...
 
-    def list_appointments(self) -> list[Appointment]: ...
+    def list_appointments(
+        self, *, query: str, bounds: tuple[datetime, datetime] | None, page: int, page_size: int,
+    ) -> Page[Appointment]: ...
 
 
 class AppointmentService:
@@ -78,8 +99,31 @@ class AppointmentService:
                     return previous
             return writer.save(appointment_id, details, update=update)
 
-    def list_appointments(self) -> list[Appointment]:
-        return self.repository.list_appointments()
+    def delete(self, appointment_id: UUID) -> None:
+        with self.repository.transaction() as writer:
+            if not writer.delete(appointment_id):
+                raise AppointmentNotFound()
+
+    def list_appointments(
+        self, *, query: str | None, day: date | None, timezone: str, page: int, page_size: int,
+    ) -> Page[Appointment]:
+        bounds = _day_bounds(day, timezone) if day is not None else None
+        return self.repository.list_appointments(
+            query=(query or "").strip(), bounds=bounds, page=page, page_size=page_size,
+        )
+
+
+def _day_bounds(day: date, timezone: str) -> tuple[datetime, datetime]:
+    try:
+        zone = ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError) as error:
+        raise AppointmentError(AppointmentProblem.VALIDATION, "Informe um fuso IANA válido.", "timezone") from error
+    try:
+        start = datetime.combine(day, time.min, zone).astimezone(UTC)
+        end = datetime.combine(day + timedelta(days=1), time.min, zone).astimezone(UTC)
+    except OverflowError as error:
+        raise AppointmentError(AppointmentProblem.VALIDATION, "Data fora do intervalo aceito.", "date") from error
+    return start, end
 
 
 def utc_now() -> datetime:

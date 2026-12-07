@@ -1,11 +1,12 @@
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Iterator
 from uuid import UUID
 
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import DBAPIError
 
-from app.application.appointments import RetryableWrite
+from app.application.appointments import Page, RetryableWrite
 from app.domain.appointments import Appointment, AppointmentConflict, AppointmentDetails, AppointmentPeriod, Client, Cpf, Person
 
 
@@ -31,6 +32,7 @@ UPDATE = text("""
     RETURNING *
 """)
 
+DELETE = text("DELETE FROM appointments WHERE id = :id RETURNING id")
 LOCK_APPOINTMENT = text("SELECT * FROM appointments WHERE id = :id FOR UPDATE")
 
 
@@ -68,6 +70,11 @@ class PostgresAppointmentWriter:
         return _to_appointment(row)
 
 
+    def delete(self, appointment_id: UUID) -> bool:
+        removed_id = self.connection.execute(DELETE, {"id": appointment_id}).scalar_one_or_none()
+        return removed_id is not None
+
+
 class PostgresAppointmentRepository:
     def __init__(self, engine: Engine):
         self.engine = engine
@@ -87,7 +94,40 @@ class PostgresAppointmentRepository:
                 raise RetryableWrite() from error
             raise
 
-    def list_appointments(self) -> list[Appointment]:
+    def list_appointments(
+        self, *, query: str, bounds: tuple[datetime, datetime] | None, page: int, page_size: int,
+    ) -> Page[Appointment]:
+        clauses = []
+        params: dict[str, str | datetime] = {}
+        if query:
+            params["query"] = query
+            name_match = (
+                "strpos(unaccent(lower(normalize(client_name || ' ' || professional_name))), "
+                "unaccent(lower(normalize(:query)))) > 0"
+            )
+            digits = query.replace(".", "").replace("-", "")
+            if digits.isascii() and digits.isdecimal():
+                params["cpf"] = digits
+                name_match += " OR strpos(client_cpf, :cpf) > 0 OR strpos(professional_cpf, :cpf) > 0"
+            clauses.append(f"({name_match})")
+
+        if bounds is not None:
+            params["start"], params["end"] = bounds
+            clauses.append("starts_at >= :start AND starts_at < :end")
+
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        count = text(f"SELECT count(*) FROM appointments{where}")
+        select_page = text(f"""
+            SELECT * FROM appointments{where}
+            ORDER BY starts_at, id LIMIT :limit OFFSET :offset
+        """)
+        offset = (page - 1) * page_size
+        items = []
         with self.engine.connect() as connection:
-            rows = connection.execute(text("SELECT * FROM appointments ORDER BY starts_at, id"))
-            return [_to_appointment(row) for row in rows]
+            # Both queries see the same snapshot even if another request changes the agenda.
+            connection.execution_options(isolation_level="REPEATABLE READ")
+            total = connection.execute(count, params).scalar_one()
+            if offset < total:
+                rows = connection.execute(select_page, {**params, "limit": page_size, "offset": offset})
+                items = [_to_appointment(row) for row in rows]
+        return Page(items, page, page_size, total)

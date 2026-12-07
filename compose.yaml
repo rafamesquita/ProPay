@@ -28,7 +28,15 @@ services:
 
   api:
     build: .
-    environment: *database-environment
+    environment:
+      <<: *database-environment
+      BOOKFLOW_TOKEN_HASH_FILE: /run/bookflow/bookflow_token.sha256
+      BOOKFLOW_IP_RATE: ${BOOKFLOW_IP_RATE:-20}
+      BOOKFLOW_IP_BURST: ${BOOKFLOW_IP_BURST:-40}
+      BOOKFLOW_GLOBAL_RATE: ${BOOKFLOW_GLOBAL_RATE:-80}
+      BOOKFLOW_GLOBAL_BURST: ${BOOKFLOW_GLOBAL_BURST:-120}
+    volumes:
+      - ./.secrets/api:/run/bookflow:ro
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:

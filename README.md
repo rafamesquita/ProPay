@@ -2,7 +2,7 @@
 
 API backend para gerenciamento de agendamentos de consultas.
 
-Esta etapa do desafio entrega a criação, a edição e a listagem de agendamentos em FastAPI e PostgreSQL. O enunciado completo está em [CHALLENGE.md](CHALLENGE.md).
+Esta etapa do desafio entrega a criação, a edição, a listagem e a exclusão de agendamentos em FastAPI e PostgreSQL. O enunciado completo está em [CHALLENGE.md](CHALLENGE.md).
 
 ## Pré-requisitos
 
@@ -66,6 +66,12 @@ uv run uvicorn app.main:app --reload
 
 A API fica disponível em http://localhost:8000.
 
+## Autenticação da API
+
+Gere o token na raiz do repositório com `python scripts/generate_api_token.py`. No PowerShell, acrescente `| Set-Clipboard` para copiar o token diretamente. O script salva apenas o hash em `.secrets/api/bookflow_token.sha256`. Gere outro token para revogar o anterior. Guarde o valor original fora do Git.
+
+No Swagger, clique em **Authorize** e informe o token. Um cliente HTTP deve enviá-lo em `Authorization: Bearer <token>`. As rotas de agendamento retornam `401` para credencial ausente ou inválida e `503` se o hash ainda não estiver configurado. `GET /health` é público.
+
 ## Documentação Swagger
 
 - Swagger UI: http://localhost:8000/docs
@@ -100,7 +106,17 @@ Use `PUT /appointments/{appointment_id}` com os dados completos da consulta. A A
 
 ## Listar agendamentos
 
-Use `GET /appointments` para receber a lista de consultas em ordem crescente de início. Quando duas consultas têm o mesmo início, o identificador desempata a ordem. O endpoint devolve `200` com uma lista vazia quando o banco ainda não tem agendamentos.
+Use `GET /appointments` para receber a lista de consultas em ordem crescente de início. Quando duas consultas têm o mesmo início, o identificador desempata a ordem. A resposta inclui `items`, `page`, `page_size`, `total` e `total_pages`. Use `page` a partir de 1 e `page_size` entre 1 e 100 (padrão 20). Uma página sem resultados devolve `200` com `items` vazio.
+
+Use `q` para buscar por nome ou CPF do cliente ou profissional. O filtro `date` aceita uma data no formato `AAAA-MM-DD` e interpreta o início da consulta no fuso IANA de `timezone`, por padrão `America/Sao_Paulo`. A API combina os filtros antes de contar e paginar. A migration `002` habilita a busca por nome sem distinguir acentos.
+
+## Excluir um agendamento
+
+Use `DELETE /appointments/{appointment_id}`. Uma exclusão bem-sucedida retorna `204` sem corpo e libera o horário. Um identificador válido sem agendamento retorna `404`.
+
+## Limites da API
+
+O FastAPI limita o tráfego por IP da conexão e por processo. Os padrões são 20 requisições por segundo por IP com rajada de 40, e 80 por segundo no total com rajada de 120. Ajuste `BOOKFLOW_IP_RATE`, `BOOKFLOW_IP_BURST`, `BOOKFLOW_GLOBAL_RATE` e `BOOKFLOW_GLOBAL_BURST` no `.env`. A API devolve `429` com `Retry-After` ao exceder a cota, e `413` para corpos de POST ou PUT acima de 16 KiB. Esses limites protegem o processo da API. Ataques volumétricos exigem mitigação na borda.
 
 ## Execução dos testes
 

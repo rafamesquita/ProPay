@@ -15,10 +15,10 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def api(monkeypatch, db):
+def api(monkeypatch, db, auth_headers):
     monkeypatch.setattr(database, "engine", db)
     monkeypatch.setitem(app.dependency_overrides, utc_now, lambda: datetime(2099, 1, 10, 12, tzinfo=UTC))
-    with TestClient(app) as client:
+    with TestClient(app, headers=auth_headers) as client:
         yield client
 
 
@@ -155,7 +155,7 @@ def test_started_appointment_cannot_move_to_a_future_period(api, monkeypatch):
 def test_list_appointments_starts_empty(api):
     response = api.get("/appointments")
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json() == {"items": [], "page": 1, "page_size": 20, "total": 0, "total_pages": 0}
 
 
 def test_list_appointments_orders_by_start_then_id(api):
@@ -168,4 +168,84 @@ def test_list_appointments_orders_by_start_then_id(api):
     response = api.get("/appointments")
 
     assert response.status_code == 200
-    assert response.json() == [*tied, later.json()]
+    assert response.json()["items"] == [*tied, later.json()]
+    pages = [api.get("/appointments", params={"page": i, "page_size": 1}).json() for i in range(1, 5)]
+    assert [item for page in pages for item in page["items"]] == [*tied, later.json()]
+    assert pages[-1] == {"items": [], "page": 4, "page_size": 1, "total": 3, "total_pages": 3}
+
+
+@pytest.mark.parametrize(("field", "value"), [("page", 0), ("page_size", 0), ("page_size", 101)])
+def test_invalid_pagination(api, field, value):
+    response = api.get("/appointments", params={field: value})
+    assert response.status_code == 422
+    assert response.json()["fields"] == [field]
+
+def test_search_matches_client_and_professional_without_accents(api):
+    desired = booking()
+    desired["client"]["name"] = "João de Sá"
+    desired["professional"]["name"] = "Lúcia Andrade"
+    first = api.post("/appointments", json=desired)
+    other = api.post("/appointments", json=booking("15:00", "16:00", cpf="12345678909"))
+    assert first.status_code == other.status_code == 201
+    for query in ("  JOAO  ", "lúcia", "444.777", "11144477735"):
+        response = api.get("/appointments", params={"q": query, "page_size": 1})
+        assert response.status_code == 200, response.text
+        assert response.json()["items"] == [first.json()]
+        assert response.json()["total"] == 1
+    assert api.get("/appointments", params={"q": "%"}).json()["items"] == []
+
+
+def test_search_by_client_cpf(api):
+    desired = api.post("/appointments", json=booking())
+    data = booking("15:00", "16:00")
+    data["client"]["cpf"] = "12345678909"
+    assert api.post("/appointments", json=data).status_code == desired.status_code == 201
+    assert api.get("/appointments", params={"q": "529.982.247-25"}).json()["items"] == [desired.json()]
+
+
+def test_date_filter_uses_local_day_and_combines_with_search(api):
+    def schedule(name, start, end):
+        data = booking()
+        data["client"]["name"] = name
+        data["starts_at"], data["ends_at"] = start, end
+        response = api.post("/appointments", json=data)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    previous = schedule("Anterior", "2099-01-11T02:59:00Z", "2099-01-11T03:00:00Z")
+    first = schedule("João", "2099-01-11T03:00:00Z", "2099-01-11T03:01:00Z")
+    last = schedule("Maria", "2099-01-12T02:59:00Z", "2099-01-12T03:00:00Z")
+    schedule("João", "2099-01-12T03:00:00Z", "2099-01-12T03:01:00Z")
+
+    filters = {"date": "2099-01-11"}
+    assert api.get("/appointments", params=filters).json()["items"] == [first, last]
+    assert api.get("/appointments", params={**filters, "timezone": "UTC"}).json()["items"] == [previous, first]
+    assert api.get("/appointments", params={**filters, "q": "Joao"}).json()["items"] == [first]
+
+
+@pytest.mark.parametrize(("params", "field"), [
+    ({"date": "2099-02-30"}, "date"),
+    ({"date": "2099-01-11", "timezone": "invalid/zone"}, "timezone"),
+])
+def test_invalid_filters(api, params, field):
+    response = api.get("/appointments", params=params)
+    assert response.status_code == 422
+    assert response.json()["fields"] == [field]
+
+
+def test_delete_removes_appointment_and_releases_period(api):
+    original = api.post("/appointments", json=booking())
+    assert original.status_code == 201, original.text
+    path = f"/appointments/{original.json()['id']}"
+
+    deleted = api.delete(path)
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert api.get("/appointments").json()["items"] == []
+    missing = api.delete(path)
+    assert missing.status_code == 404
+    assert missing.json()["code"] == "APPOINTMENT_NOT_FOUND"
+
+    replacement = api.post("/appointments", json=booking())
+    assert replacement.status_code == 201, replacement.text
+    assert replacement.json()["id"] != original.json()["id"]

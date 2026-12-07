@@ -1,4 +1,6 @@
 import os
+from hashlib import sha256
+from secrets import token_urlsafe
 from uuid import uuid4
 
 import pytest
@@ -7,6 +9,20 @@ from sqlalchemy.engine import make_url
 
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://unused:unused@127.0.0.1/unused")
+# Business tests share an app instance. Limiter behavior is tested with its own app.
+os.environ["BOOKFLOW_IP_BURST"] = "10000"
+os.environ["BOOKFLOW_GLOBAL_BURST"] = "10000"
+
+
+@pytest.fixture
+def auth_headers(monkeypatch, tmp_path):
+    from app.http import auth
+
+    token = token_urlsafe(32)
+    digest_file = tmp_path / "bookflow_token.sha256"
+    digest_file.write_text(sha256(token.encode()).hexdigest(), encoding="ascii")
+    monkeypatch.setattr(auth, "token_hash_file", digest_file)
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture(scope="session")

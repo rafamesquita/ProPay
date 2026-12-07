@@ -1,9 +1,9 @@
 import re
-from datetime import UTC, datetime
-from typing import Annotated
+from datetime import UTC, date, datetime
+from typing import Annotated, Generic, TypeVar
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, EmailStr, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, EmailStr, StringConstraints, field_validator
 
 from app.application.appointments import BookingRequest
 from app.domain.appointments import Client as BookingClient, Cpf, Person as BookingPerson
@@ -11,10 +11,23 @@ from app.domain.appointments import Client as BookingClient, Cpf, Person as Book
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
+def require_date_format(value: object) -> object:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Informe uma data no formato AAAA-MM-DD")
+    return value
+
+
+FilterDate = Annotated[date, BeforeValidator(require_date_format)]
+
+
 class ErrorResponse(BaseModel):
     code: str
     message: str
     fields: list[str]
+
+
+class AuthenticationErrorResponse(BaseModel):
+    detail: str
 
 
 class Person(BaseModel):
@@ -82,3 +95,18 @@ class Appointment(AppointmentInput):
     @classmethod
     def timestamps_to_utc(cls, value: datetime) -> datetime:
         return value.astimezone(UTC)
+
+
+PageItem = TypeVar("PageItem")
+
+
+class Page(BaseModel, Generic[PageItem]):
+    items: list[PageItem]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
+
+
+class AppointmentPage(Page[Appointment]):
+    pass
