@@ -6,10 +6,12 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.application.appointments import utc_now
 from app.infrastructure import database
 from app.main import app
+from app.migrate import migrate
 
 pytestmark = pytest.mark.integration
 
@@ -249,3 +251,259 @@ def test_delete_removes_appointment_and_releases_period(api):
     replacement = api.post("/appointments", json=booking())
     assert replacement.status_code == 201, replacement.text
     assert replacement.json()["id"] != original.json()["id"]
+
+
+def created(api, payload):
+    response = api.post("/appointments", json=payload)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_history_tracks_changes_and_survives_deletion(api):
+    original = created(api, booking())
+    path = f"/appointments/{original['id']}"
+    changed = booking("14:30", "15:00")
+    changed["client"].update(name="Nome alterado", cpf="123.456.789-09", email="other@example.com")
+    edited = api.put(path, json=changed)
+    assert edited.status_code == 200
+
+    repeated = api.put(path, json=changed)
+    assert repeated.json()["updated_at"] == edited.json()["updated_at"]
+    assert api.delete(path).status_code == 204
+    response = api.get("/appointments/history", params={"appointment_id": original["id"]})
+    assert response.status_code == 200
+    deleted, updated, initial = response.json()["items"]
+    assert [event["operation"] for event in (deleted, updated, initial)] == ["deleted", "updated", "created"]
+    assert all(event["appointment_id"] == original["id"] for event in (deleted, updated, initial))
+    assert initial["appointment"] == original
+    assert updated["appointment"] == deleted["appointment"] == edited.json()
+    assert all(event["occurred_at"].endswith("Z") for event in (deleted, updated, initial))
+    assert updated["changes"] == [
+        {"field": "client.name", "before": original["client"]["name"], "after": "Nome alterado"},
+        {"field": "client.cpf"},
+        {"field": "client.email"},
+        {"field": "starts_at", "before": "2099-01-10T14:00:00Z", "after": "2099-01-10T14:30:00Z"},
+    ]
+    empty = api.get("/appointments/history", params={"appointment_id": str(uuid4())})
+    assert empty.status_code == 200
+    assert empty.json() == {"items": [], "page": 1, "page_size": 5, "total": 0, "total_pages": 0}
+    assert api.get("/appointments/history", params={"appointment_id": "invalid"}).status_code == 422
+
+
+def test_stale_edit_preserves_current_appointment_and_history(api):
+    original = created(api, booking())
+    path = f"/appointments/{original['id']}"
+    version = {"expected_updated_at": original["updated_at"]}
+    first_edit = booking()
+    first_edit["client"]["name"] = "Mudança salva"
+    accepted = api.put(path, params=version, json=first_edit)
+    assert accepted.status_code == 200
+
+    stale_edit = booking()
+    stale_edit["professional"]["name"] = "Mudança concorrente"
+    rejected = api.put(path, params=version, json=stale_edit)
+    assert rejected.status_code == 412
+    assert rejected.json()["code"] == "STALE_APPOINTMENT"
+    assert api.get("/appointments").json()["items"] == [accepted.json()]
+    assert [event["operation"] for event in api.get("/appointments/history", params={"appointment_id": original["id"]}).json()["items"]] == ["updated", "created"]
+
+    stale_edit["client"]["name"] = accepted.json()["client"]["name"]
+    fresh = api.put(path, params={"expected_updated_at": accepted.json()["updated_at"]}, json=stale_edit)
+    assert fresh.status_code == 200
+
+
+def test_history_paginates_all_appointments_and_filters_by_id(api):
+    original = created(api, booking())
+    path = f"/appointments/{original['id']}"
+    for number in range(6):
+        changed = booking()
+        changed["client"]["name"] = f"Edição {number}"
+        assert api.put(path, json=changed).status_code == 200
+
+    other = created(api, booking("16:00", "17:00"))
+    assert api.delete(f"/appointments/{other['id']}").status_code == 204
+    full = api.get("/appointments/history", params={"page_size": 20}).json()
+    assert (full["page"], full["page_size"], full["total"], full["total_pages"]) == (1, 20, 9, 1)
+    assert [event["appointment_id"] for event in full["items"]] == [other["id"]] * 2 + [original["id"]] * 7
+
+    first = api.get("/appointments/history").json()
+    assert first["page_size"] == 5
+    second = api.get("/appointments/history", params={"page_size": 5, "page": 2}).json()
+    assert first["items"] + second["items"] == full["items"]
+
+    filters = {"appointment_id": original["id"], "page_size": 5}
+    first = api.get("/appointments/history", params=filters).json()
+    second = api.get("/appointments/history", params={**filters, "page": 2}).json()
+    last = api.get("/appointments/history", params={**filters, "page": 3}).json()
+    assert (first["page"], first["page_size"], first["total"], first["total_pages"]) == (1, 5, 7, 2)
+    assert [event["changes"][0]["after"] for event in first["items"]] == [
+        "Edição 5", "Edição 4", "Edição 3", "Edição 2", "Edição 1",
+    ]
+    assert second["page"] == 2
+    assert len(second["items"]) == 2
+    assert second["items"][0]["changes"][0]["after"] == "Edição 0"
+    assert second["items"][1]["operation"] == "created"
+    assert last == {"items": [], "page": 3, "page_size": 5, "total": 7, "total_pages": 2}
+    assert api.get("/appointments/history", params={"page_size": 101}).status_code == 422
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
+def test_history_write_failure_rolls_back_appointment_change(api, db, method):
+    original = None if method == "POST" else created(api, booking())
+    path = f"/appointments/{original['id']}" if original else "/appointments"
+    body = booking()
+    body["client"]["name"] = "Não persistir"
+    kwargs = {} if method == "DELETE" else {"json": body}
+
+    def fail_history(_conn, _cursor, statement, *_args):
+        if statement.lstrip().startswith("INSERT INTO appointment_history"):
+            raise SQLAlchemyError("simulated history write error")
+
+    event.listen(db, "before_cursor_execute", fail_history)
+    try:
+        assert api.request(method, path, **kwargs).status_code == 500
+    finally:
+        event.remove(db, "before_cursor_execute", fail_history)
+
+    assert api.get("/appointments").json()["items"] == ([original] if original else [])
+    events = api.get("/appointments/history").json()["items"]
+    assert [event["operation"] for event in events] == (["created"] if original else [])
+    if original:
+        assert events[0]["appointment"] == original
+
+
+def test_concurrent_edits_record_the_preceding_value(api, db):
+    original = created(api, booking())
+    path = f"/appointments/{original['id']}"
+    barrier = Barrier(2)
+
+    def before_lock(_conn, _cursor, statement, *_args):
+        if statement.startswith("SELECT * FROM appointments") and "FOR UPDATE" in statement:
+            barrier.wait(timeout=10)
+
+    def rename(name):
+        data = booking()
+        data["client"]["name"] = name
+        return api.put(path, json=data)
+
+    event.listen(db, "before_cursor_execute", before_lock)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            requests = [executor.submit(rename, name) for name in ("Primeira edição", "Segunda edição")]
+            assert [request.result(timeout=20).status_code for request in requests] == [200, 200]
+    finally:
+        event.remove(db, "before_cursor_execute", before_lock)
+
+    latest, earlier, initial = api.get("/appointments/history", params={"appointment_id": original["id"]}).json()["items"]
+    assert [event["operation"] for event in (latest, earlier, initial)] == ["updated", "updated", "created"]
+    assert earlier["changes"][0]["before"] == original["client"]["name"]
+    assert latest["changes"][0]["before"] == earlier["changes"][0]["after"]
+    assert latest["changes"][0]["after"] == api.get("/appointments").json()["items"][0]["client"]["name"]
+
+
+def test_history_migration_preserves_existing_appointments(api, db):
+    original = created(api, booking())
+    # Restore the schema and ledger that existed before migration 003.
+    with db.begin() as connection:
+        connection.execute(text("DROP TABLE appointment_history"))
+        connection.execute(text(
+            "DELETE FROM bookflow_schema_migrations WHERE version = '003_appointment_history.sql'"
+        ))
+
+    migrate(db)
+    migrate(db)
+
+    assert api.get("/appointments").json()["items"] == [original]
+    filters = {"appointment_id": original["id"]}
+    response = api.get("/appointments/history", params=filters)
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+
+    edited = api.put(f"/appointments/{original['id']}", json=booking("16:00", "17:00"))
+    assert edited.status_code == 200, edited.text
+    (first,) = api.get("/appointments/history", params=filters).json()["items"]
+    assert first["operation"] == "updated"
+    assert first["appointment"] == edited.json()
+    assert first["changes"][0]["before"] == original["starts_at"]
+
+
+def test_list_paginates_filtered_results_in_stable_order(api):
+    first = created(api, booking())
+    second = created(api, booking(cpf="529.982.247-25"))
+    another = booking("15:00", "16:00")
+    another["client"]["name"] = "Fora da busca"
+    created(api, another)
+    ordered = sorted([first, second], key=lambda item: item["id"])
+
+    filters = {"q": "Pessoa de teste", "date": "2099-01-10", "page_size": 1}
+    for page, items in enumerate(([ordered[0]], [ordered[1]], []), start=1):
+        response = api.get("/appointments", params={**filters, "page": page})
+        assert response.status_code == 200
+        assert response.json() == {
+            "items": items, "page": page, "page_size": 1, "total": 2, "total_pages": 2,
+        }
+
+
+def test_concurrent_edits_cannot_move_two_appointments_to_overlapping_periods(api, db):
+    originals = [created(api, booking("13:00", "14:00")), created(api, booking("14:00", "15:00"))]
+    proposals = [booking("16:00", "17:00"), booking("16:30", "17:30")]
+    barrier = Barrier(2)
+    worker = local()
+
+    def before_update(_connection, _cursor, statement, *_args):
+        if statement.lstrip().startswith("UPDATE appointments") and not getattr(worker, "synchronized", False):
+            worker.synchronized = True
+            barrier.wait(timeout=10)
+
+    event.listen(db, "before_cursor_execute", before_update)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            requests = [
+                executor.submit(api.put, f"/appointments/{row['id']}", json=payload)
+                for row, payload in zip(originals, proposals, strict=True)
+            ]
+            responses = [request.result(timeout=20) for request in requests]
+    finally:
+        event.remove(db, "before_cursor_execute", before_update)
+
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    saved = {row["id"]: row for row in api.get("/appointments").json()["items"]}
+    for original, response in zip(originals, responses, strict=True):
+        appointment_id = original["id"]
+        events = api.get("/appointments/history", params={"appointment_id": appointment_id}).json()["items"]
+        if response.status_code == 409:
+            assert response.json()["code"] == "APPOINTMENT_CONFLICT"
+            assert saved[appointment_id] == original
+            assert [event["operation"] for event in events] == ["created"]
+        else:
+            assert saved[appointment_id] == response.json()
+            assert [event["operation"] for event in events] == ["updated", "created"]
+
+
+def test_equivalent_instants_conflict_across_time_zones(api):
+    original = created(api, booking())
+    equivalent = booking()
+    equivalent["starts_at"] = "2099-01-10T11:00:00-03:00"
+    equivalent["ends_at"] = "2099-01-10T12:00:00-03:00"
+
+    response = api.post("/appointments", json=equivalent)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "APPOINTMENT_CONFLICT"
+    assert api.get("/appointments").json()["items"] == [original]
+
+
+def test_direct_database_write_enforces_exclusion(api, db):
+    created(api, booking())
+    with pytest.raises(IntegrityError) as violation:
+        with db.begin() as connection:
+            connection.execute(text("""
+                INSERT INTO appointments (
+                    id, client_name, client_cpf, client_email, professional_name,
+                    professional_cpf, starts_at, ends_at
+                )
+                SELECT :id, client_name, client_cpf, client_email, professional_name,
+                       professional_cpf, starts_at, ends_at FROM appointments
+            """), {"id": uuid4()})
+    assert violation.value.orig.sqlstate == "23P01"
+    assert violation.value.orig.diag.constraint_name == "appointments_professional_no_overlap"

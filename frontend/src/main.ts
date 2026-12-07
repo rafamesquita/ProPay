@@ -4,14 +4,17 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, vi
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { catchError, debounceTime, EMPTY, Subject, Subscription, switchMap, tap } from 'rxjs';
+import { catchError, debounceTime, EMPTY, Observable, Subject, Subscription, switchMap, tap } from 'rxjs';
 
 import { AppointmentsApiService } from './appointments-api.service';
-import type { Appointment, AppointmentInput, Page } from './appointments-api.service';
+import type { Appointment, AppointmentHistoryEvent, AppointmentInput, Page } from './appointments-api.service';
 
 import { localInput, resolveLocalTime } from './local-time';
 
-const emptyPage: Page<Appointment> = { items: [], page: 1, page_size: 1, total: 0, total_pages: 0 };
+type AgendaTab = 'appointments' | 'history';
+type AgendaItem = Appointment | AppointmentHistoryEvent;
+
+const emptyPage: Page<AgendaItem> = { items: [], page: 1, page_size: 1, total: 0, total_pages: 0 };
 const emptyFilters = { q: '', date: '' };
 const cpfLength = 11;
 const cpfPattern = /^[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}$/;
@@ -38,6 +41,8 @@ const dayFormat = new Intl.DateTimeFormat('pt-BR', {
 const compactDay = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
 const clockFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
+const historyFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
+const historyPageSize = 5;
 const fieldLabels: Record<string, string> = {
   'client.name': 'Nome do cliente', 'client.cpf': 'CPF do cliente', 'client.email': 'E-mail',
   'professional.name': 'Nome do profissional', 'professional.cpf': 'CPF do profissional',
@@ -63,6 +68,9 @@ class AgendaComponent {
   private readonly schedule = viewChild<ElementRef<HTMLElement>>('schedule');
   private readonly pageRequests = new Subject<number | null>();
   private writeRequest?: Subscription;
+  private historyRequest?: Subscription;
+  private historyAppointmentId: string | null = null;
+  private historyPage = 0;
   private readonly appliedFilters = signal(emptyFilters);
   private readonly zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   private requestedPage = 1;
@@ -71,7 +79,11 @@ class AgendaComponent {
   readonly unlocked = computed(() => Boolean(this.token()));
   readonly checkingAccess = signal(false);
   readonly accessError = signal('');
+  readonly activeTab = signal<AgendaTab>('appointments');
   readonly pagination = signal(emptyPage);
+  readonly appointments = computed(() => this.pagination().items.filter(item => 'client' in item));
+  readonly historyEvents = computed(() => this.pagination().items.filter(item => 'operation' in item));
+  readonly selectedHistoryEvent = signal<AppointmentHistoryEvent | null>(null);
   readonly loading = signal(false);
   readonly listError = signal('');
   readonly saving = signal(false);
@@ -81,6 +93,12 @@ class AgendaComponent {
   readonly editing = signal<Appointment | null>(null);
   readonly pendingDelete = signal<Appointment | null>(null);
   readonly deleting = signal(false);
+  readonly history = signal<AppointmentHistoryEvent[]>([]);
+  readonly historyLoading = signal(false);
+  readonly historyHasMore = signal(false);
+  readonly historyError = signal('');
+  readonly historyClient = signal('');
+  readonly historyOperations = { created: 'Criado', updated: 'Editado', deleted: 'Excluído' };
   readonly today = dayFormat.format(new Date());
   readonly filterForm = this.fb.group(emptyFilters);
   readonly filtering = computed(() => Boolean(this.appliedFilters().q || this.appliedFilters().date));
@@ -109,6 +127,7 @@ class AgendaComponent {
       .subscribe(() => this.applyFilters());
 
     effect(onCleanup => {
+      this.activeTab();
       const panel = this.schedule()?.nativeElement;
       if (!panel) return;
       const table = panel.querySelector<HTMLElement>('.table-wrap')!;
@@ -168,6 +187,9 @@ class AgendaComponent {
   lock(message = ''): void {
     this.pageRequests.next(null);
     this.writeRequest?.unsubscribe();
+    this.clearHistory();
+    this.activeTab.set('appointments');
+    this.selectedHistoryEvent.set(null);
     this.host.nativeElement.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => dialog.close());
     this.form.reset();
     this.editing.set(null);
@@ -214,6 +236,81 @@ class AgendaComponent {
 
   close(dialog: HTMLDialogElement): void {
     if (!this.saving()) dialog.close();
+  }
+
+  openHistory(dialog: HTMLDialogElement, appointment: Appointment): void {
+    this.clearHistory();
+    this.historyAppointmentId = appointment.id;
+    this.historyHasMore.set(true);
+    this.historyClient.set(appointment.client.name);
+    dialog.showModal();
+    this.loadHistory();
+  }
+
+  scrollHistory(container: HTMLElement): void {
+    const remaining = container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (remaining <= 32 && !this.historyError()) this.loadHistory();
+  }
+
+  loadHistory(): void {
+    const id = this.historyAppointmentId;
+    if (!id || this.historyLoading() || !this.historyHasMore()) return;
+    this.historyLoading.set(true);
+    this.historyError.set('');
+    const page = this.historyPage + 1;
+    this.historyRequest = this.api.history(this.token(), page, historyPageSize, id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: result => {
+        this.history.update(events => {
+          const existingIds = new Set(events.map(event => event.id));
+          return [...events, ...result.items.filter(event => !existingIds.has(event.id))];
+        });
+        this.historyPage = result.page;
+        this.historyHasMore.set(result.page < result.total_pages);
+        this.historyLoading.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.historyLoading.set(false);
+        if (error.status === 401) {
+          this.lock('O token mudou. Informe o novo valor para continuar.');
+          return;
+        }
+        this.historyError.set('Não foi possível carregar o histórico.');
+      },
+    });
+  }
+
+  selectTab(tab: AgendaTab): void {
+    if (tab === this.activeTab()) return;
+    this.activeTab.set(tab);
+    this.pagination.set(emptyPage);
+    this.load(1);
+  }
+
+  openHistoryDetails(dialog: HTMLDialogElement, event: AppointmentHistoryEvent): void {
+    this.selectedHistoryEvent.set(event);
+    dialog.showModal();
+  }
+
+  displayCpf(value: string): string {
+    return maskCpf(value);
+  }
+
+  clearHistory(): void {
+    this.historyRequest?.unsubscribe();
+    this.historyRequest = undefined;
+    this.historyAppointmentId = null;
+    this.historyPage = 0;
+    this.history.set([]);
+    this.historyLoading.set(false);
+    this.historyHasMore.set(false);
+    this.historyError.set('');
+    this.historyClient.set('');
+  }
+
+  historyLabel(field: string): string { return fieldLabels[field] ?? field; }
+  historyDate(value: string): string { return historyFormat.format(new Date(value)); }
+  historyValue(field: string, value: string): string {
+    return field === 'starts_at' || field === 'ends_at' ? this.historyDate(value) : value;
   }
 
   confirmDelete(dialog: HTMLDialogElement, item: Appointment): void {
@@ -368,7 +465,7 @@ class AgendaComponent {
     const current = this.appliedFilters();
     if (current.q === query && current.date === date) return;
     this.appliedFilters.set({ q: query, date });
-    this.load(1);
+    if (this.activeTab() === 'appointments') this.load(1);
   }
 
   private list(token: string, page: number) {
@@ -380,7 +477,11 @@ class AgendaComponent {
   private requestPage(page: number) {
     this.loading.set(true);
     this.listError.set('');
-    return this.list(this.token(), page).pipe(
+    const history = this.activeTab() === 'history';
+    const request: Observable<Page<AgendaItem>> = history
+      ? this.api.history(this.token(), page, this.pageSize)
+      : this.list(this.token(), page);
+    return request.pipe(
       tap(result => {
         const lastPage = Math.max(1, result.total_pages);
         if (page > lastPage) {
@@ -393,7 +494,7 @@ class AgendaComponent {
       catchError((error: HttpErrorResponse) => {
         this.loading.set(false);
         if (error.status === 401) this.lock('Informe um token válido para continuar.');
-        else this.listError.set('Não foi possível carregar a agenda.');
+        else this.listError.set(history ? 'Não foi possível carregar o histórico.' : 'Não foi possível carregar a agenda.');
         return EMPTY;
       }),
     );

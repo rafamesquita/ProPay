@@ -1,5 +1,6 @@
 .env
 .secrets/
+/.tooling/
 .venv/
 __pycache__/
 *.py[cod]

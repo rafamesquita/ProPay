@@ -1,13 +1,17 @@
 from contextlib import contextmanager
-from datetime import datetime
+from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Iterator
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import DBAPIError
 
-from app.application.appointments import Page, RetryableWrite
-from app.domain.appointments import Appointment, AppointmentConflict, AppointmentDetails, AppointmentPeriod, Client, Cpf, Person
+from app.application.appointments import HistoryEvent, Operation, Page, RetryableWrite
+from app.domain.appointments import (
+    Appointment, AppointmentConflict, AppointmentDetails, AppointmentPeriod, Change, Client, Cpf, Person,
+)
 
 
 INSERT = text("""
@@ -32,9 +36,12 @@ UPDATE = text("""
     RETURNING *
 """)
 
-DELETE = text("DELETE FROM appointments WHERE id = :id RETURNING id")
+DELETE = text("DELETE FROM appointments WHERE id = :id RETURNING *")
 LOCK_APPOINTMENT = text("SELECT * FROM appointments WHERE id = :id FOR UPDATE")
-
+INSERT_HISTORY = text("""
+    INSERT INTO appointment_history (appointment_id, operation, changes, appointment)
+    VALUES (:appointment_id, :operation, :changes, :appointment)
+""").bindparams(bindparam("changes", type_=JSONB), bindparam("appointment", type_=JSONB))
 
 def _to_appointment(row) -> Appointment:
     return Appointment(
@@ -44,6 +51,17 @@ def _to_appointment(row) -> Appointment:
         period=AppointmentPeriod(row.starts_at, row.ends_at),
         created_at=row.created_at,
         updated_at=row.updated_at,
+    )
+
+
+def _from_snapshot(data: dict) -> Appointment:
+    return Appointment(
+        id=UUID(data["id"]),
+        client=Client(data["client"]["name"], Cpf(data["client"]["cpf"]), data["client"]["email"]),
+        professional=Person(data["professional"]["name"], Cpf(data["professional"]["cpf"])),
+        period=AppointmentPeriod(datetime.fromisoformat(data["starts_at"]), datetime.fromisoformat(data["ends_at"])),
+        created_at=datetime.fromisoformat(data["created_at"]),
+        updated_at=datetime.fromisoformat(data["updated_at"]),
     )
 
 
@@ -69,10 +87,22 @@ class PostgresAppointmentWriter:
         }).one()
         return _to_appointment(row)
 
+    def delete(self, appointment_id: UUID) -> Appointment | None:
+        row = self.connection.execute(DELETE, {"id": appointment_id}).one_or_none()
+        return _to_appointment(row) if row is not None else None
 
-    def delete(self, appointment_id: UUID) -> bool:
-        removed_id = self.connection.execute(DELETE, {"id": appointment_id}).scalar_one_or_none()
-        return removed_id is not None
+    def record_history(self, appointment: Appointment, operation: Operation, changes: list[Change]) -> None:
+        snapshot = asdict(appointment)
+        snapshot.update(snapshot.pop("period"))
+        snapshot["id"] = str(appointment.id)
+        for field in ("starts_at", "ends_at", "created_at", "updated_at"):
+            snapshot[field] = snapshot[field].astimezone(UTC).isoformat().replace("+00:00", "Z")
+        self.connection.execute(INSERT_HISTORY, {
+            "appointment_id": appointment.id,
+            "operation": operation,
+            "changes": changes,
+            "appointment": snapshot,
+        })
 
 
 class PostgresAppointmentRepository:
@@ -93,6 +123,7 @@ class PostgresAppointmentRepository:
             if sqlstate == "40P01":
                 raise RetryableWrite() from error
             raise
+
 
     def list_appointments(
         self, *, query: str, bounds: tuple[datetime, datetime] | None, page: int, page_size: int,
@@ -130,4 +161,33 @@ class PostgresAppointmentRepository:
             if offset < total:
                 rows = connection.execute(select_page, {**params, "limit": page_size, "offset": offset})
                 items = [_to_appointment(row) for row in rows]
+        return Page(items, page, page_size, total)
+
+    def list_history(
+        self, *, appointment_id: UUID | None, page: int, page_size: int,
+    ) -> Page[HistoryEvent]:
+        where = " WHERE appointment_id = :id" if appointment_id is not None else ""
+        params = {"id": appointment_id} if appointment_id is not None else {}
+        offset = (page - 1) * page_size
+        items = []
+        with self.engine.connect() as connection:
+            connection.execution_options(isolation_level="REPEATABLE READ")
+            total = connection.execute(
+                text(f"SELECT count(*) FROM appointment_history{where}"), params,
+            ).scalar_one()
+            if offset < total:
+                rows = connection.execute(text(f"""
+                    SELECT id, appointment_id, operation, occurred_at, changes, appointment
+                    FROM appointment_history{where}
+                    ORDER BY occurred_at DESC, id DESC
+                    LIMIT :limit OFFSET :offset
+                """), {**params, "limit": page_size, "offset": offset}).mappings()
+                items = [
+                    HistoryEvent(
+                        id=row["id"], appointment_id=row["appointment_id"], operation=row["operation"],
+                        occurred_at=row["occurred_at"], changes=row["changes"],
+                        appointment=_from_snapshot(row["appointment"]) if row["appointment"] is not None else None,
+                    )
+                    for row in rows
+                ]
         return Page(items, page, page_size, total)

@@ -9,6 +9,7 @@ from app.main import app
 
 @pytest.mark.parametrize(("method", "path"), [
     ("GET", "/appointments"),
+    ("GET", "/appointments/history"),
     ("POST", "/appointments"),
     ("PUT", "/appointments/12345678-1234-1234-1234-123456789012"),
     ("DELETE", "/appointments/12345678-1234-1234-1234-123456789012"),

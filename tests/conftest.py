@@ -57,5 +57,5 @@ def integration_engine():
 @pytest.fixture
 def db(integration_engine):
     with integration_engine.begin() as connection:
-        connection.execute(text("TRUNCATE appointments"))
+        connection.execute(text("TRUNCATE appointment_history, appointments"))
     return integration_engine

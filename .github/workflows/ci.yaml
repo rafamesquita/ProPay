@@ -1,0 +1,61 @@
+name: BookFlow
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: bookflow_test
+          POSTGRES_PASSWORD: bookflow_test
+          POSTGRES_DB: bookflow_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U bookflow_test -d bookflow_test"
+          --health-interval 3s --health-timeout 3s --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://bookflow_test:bookflow_test@localhost:55432/bookflow_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.13'
+      - run: uv run --locked --group mcp pytest tests tests/mcp_stdio.py
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix frontend test
+      - run: cp .env.example .env
+      - name: Generate temporary API token
+        run: |
+          token="$(python3 scripts/generate_api_token.py)"
+          echo "::add-mask::$token"
+          printf 'BOOKFLOW_TEST_TOKEN=%s\n' "$token" >> "$GITHUB_ENV"
+      - run: docker compose --profile frontend --profile test config --quiet
+      - run: docker compose --profile frontend up --build -d
+      - name: Check API and frontend proxy
+        run: |
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://localhost:8000/health
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 http://localhost:4200/ | grep -q '<bookflow-root>'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:4200/api/appointments)" = "401"
+          curl -fsS -H "Authorization: Bearer $BOOKFLOW_TEST_TOKEN" http://localhost:4200/api/appointments |
+            python3 -c 'import json, sys; assert json.load(sys.stdin) == {"items": [], "page": 1, "page_size": 20, "total": 0, "total_pages": 0}'
+          curl -fsS -H "Authorization: Bearer $BOOKFLOW_TEST_TOKEN" http://localhost:4200/api/appointments/history |
+            python3 -c 'import json, sys; assert json.load(sys.stdin) == {"items": [], "page": 1, "page_size": 5, "total": 0, "total_pages": 0}'
+      - if: failure()
+        run: docker compose --profile frontend logs

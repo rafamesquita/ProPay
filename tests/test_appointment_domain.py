@@ -2,7 +2,10 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from app.domain.appointments import AppointmentError, AppointmentPeriod, AppointmentProblem, Cpf
+from app.application.appointments import BookingRequest
+from app.domain.appointments import (
+    AppointmentDetails, AppointmentError, AppointmentPeriod, AppointmentProblem, Client, Cpf, Person,
+)
 
 NOW = datetime(2030, 1, 10, 14, tzinfo=UTC)
 
@@ -35,3 +38,28 @@ def test_period_has_equality_across_offsets():
     end = NOW + timedelta(hours=1)
     offset = timezone(timedelta(hours=-3))
     assert AppointmentPeriod(NOW, end) == AppointmentPeriod(NOW.astimezone(offset), end.astimezone(offset))
+
+
+def test_booking_can_start_at_the_current_instant():
+    client = Client("Pessoa de teste", Cpf("52998224725"), "client@example.com")
+    professional = Person("Profissional", Cpf("11144477735"))
+    request = BookingRequest(client, professional, NOW, NOW + timedelta(hours=1))
+
+    assert request.to_details(NOW).starts_at == NOW
+
+
+def test_history_reports_private_changes_without_before_and_after_values():
+    client = Client("Pessoa de teste", Cpf("52998224725"), "client@example.com")
+    professional = Person("Profissional", Cpf("11144477735"))
+    before = AppointmentDetails(client, professional, AppointmentPeriod(NOW, NOW + timedelta(hours=1)))
+    after = AppointmentDetails(
+        Client(client.name, Cpf("12345678909"), "other@example.com"),
+        professional,
+        AppointmentPeriod(NOW, NOW + timedelta(hours=2)),
+    )
+
+    assert before.changes_to(after) == [
+        {"field": "client.cpf"},
+        {"field": "client.email"},
+        {"field": "ends_at", "before": "2030-01-10T15:00:00Z", "after": "2030-01-10T16:00:00Z"},
+    ]
