@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -12,6 +13,7 @@ from app.domain.appointments import (
 
 Item = TypeVar("Item")
 Operation = Literal["created", "updated", "deleted"]
+Clock = Callable[[], datetime]
 
 
 @dataclass(frozen=True)
@@ -21,9 +23,12 @@ class BookingRequest:
     starts_at: datetime
     ends_at: datetime
 
-    def to_details(self, now: datetime) -> AppointmentDetails:
+    def validate_start(self, now: datetime) -> None:
         if self.starts_at.utcoffset() is not None and self.starts_at < now:
             raise AppointmentError(AppointmentProblem.VALIDATION, "O início está no passado.", "starts_at")
+
+    def to_details(self, now: datetime) -> AppointmentDetails:
+        self.validate_start(now)
         return AppointmentDetails(self.client, self.professional, AppointmentPeriod(self.starts_at, self.ends_at))
 
 
@@ -77,30 +82,31 @@ class AppointmentService:
     def __init__(self, repository: AppointmentRepository):
         self.repository = repository
 
-    def create(self, request: BookingRequest, now: datetime) -> Appointment:
-        return self._save(request.to_details(now), uuid4(), update=False)
+    def create(self, request: BookingRequest, clock: Clock) -> Appointment:
+        return self._save(request, clock, uuid4(), update=False)
 
     def update(
-        self, appointment_id: UUID, request: BookingRequest, now: datetime,
+        self, appointment_id: UUID, request: BookingRequest, clock: Clock,
         *, expected_updated_at: datetime | None,
     ) -> Appointment:
         return self._save(
-            request.to_details(now), appointment_id, update=True, expected_updated_at=expected_updated_at,
+            request, clock, appointment_id, update=True, expected_updated_at=expected_updated_at,
         )
 
     def _save(
-        self, details: AppointmentDetails, appointment_id: UUID,
+        self, request: BookingRequest, clock: Clock, appointment_id: UUID,
         *, update: bool, expected_updated_at: datetime | None = None,
     ) -> Appointment:
+        details = request.to_details(clock())
         try:
-            return self._save_once(appointment_id, details, update, expected_updated_at)
+            return self._save_once(appointment_id, details, request, clock, update, expected_updated_at)
         except RetryableWrite:
             # The failed transaction already rolled back. Retry only once.
-            return self._save_once(appointment_id, details, update, expected_updated_at)
+            return self._save_once(appointment_id, details, request, clock, update, expected_updated_at)
 
     def _save_once(
         self, appointment_id: UUID, details: AppointmentDetails,
-        update: bool, expected_updated_at: datetime | None,
+        request: BookingRequest, clock: Clock, update: bool, expected_updated_at: datetime | None,
     ) -> Appointment:
         with self.repository.transaction() as writer:
             changes: list[Change] = []
@@ -108,10 +114,13 @@ class AppointmentService:
                 previous = writer.lock(appointment_id)
                 if previous is None:
                     raise AppointmentNotFound()
+                request.validate_start(clock())
                 previous.validate_edit_version(expected_updated_at)
                 changes = previous.changes_to(details)
                 if not changes:
                     return previous
+            else:
+                request.validate_start(clock())
             appointment = writer.save(appointment_id, details, update=update)
             writer.record_history(appointment, "updated" if update else "created", changes)
             return appointment

@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.application.appointments import utc_now
+from app.application.appointments import RetryableWrite
+from app.http.routes import request_clock
 from app.infrastructure import database
 from app.main import app
 from app.migrate import migrate
@@ -19,7 +20,7 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def api(monkeypatch, db, auth_headers):
     monkeypatch.setattr(database, "engine", db)
-    monkeypatch.setitem(app.dependency_overrides, utc_now, lambda: datetime(2099, 1, 10, 12, tzinfo=UTC))
+    monkeypatch.setitem(app.dependency_overrides, request_clock, lambda: lambda: datetime(2099, 1, 10, 12, tzinfo=UTC))
     with TestClient(app, headers=auth_headers) as client:
         yield client
 
@@ -148,7 +149,7 @@ def test_update_success_and_conflicts_keep_the_previous_state(api, db):
 
 def test_started_appointment_can_move_to_a_future_period(api, monkeypatch):
     appointment = api.post("/appointments", json=booking()).json()
-    monkeypatch.setitem(app.dependency_overrides, utc_now, lambda: datetime(2099, 1, 10, 14, tzinfo=UTC))
+    monkeypatch.setitem(app.dependency_overrides, request_clock, lambda: lambda: datetime(2099, 1, 10, 14, tzinfo=UTC))
     invalid = api.put(f"/appointments/{appointment['id']}", json=booking("13:00", "15:00"))
     assert invalid.status_code == 422
 
@@ -511,3 +512,31 @@ def test_direct_database_write_enforces_exclusion(api, db):
             """), {"id": uuid4()})
     assert violation.value.orig.sqlstate == "23P01"
     assert violation.value.orig.diag.constraint_name == "appointments_professional_no_overlap"
+
+
+@pytest.mark.parametrize("clock_advances_on", ["row_lock", "retry"])
+def test_reschedule_rejects_a_start_that_passes_during_the_write(api, db, monkeypatch, clock_advances_on):
+    original = created(api, booking())
+    now = datetime(2099, 1, 10, 15, tzinfo=UTC)
+    monkeypatch.setitem(app.dependency_overrides, request_clock, lambda: lambda: now)
+
+    def advance_clock(_connection, _cursor, statement, *_args):
+        nonlocal now
+        if clock_advances_on == "row_lock" and "FOR UPDATE" in statement:
+            now = datetime(2099, 1, 10, 16, 1, tzinfo=UTC)
+        if clock_advances_on == "retry" and statement.lstrip().startswith("UPDATE appointments"):
+            now = datetime(2099, 1, 10, 16, 1, tzinfo=UTC)
+            raise RetryableWrite()
+
+    event_name = "after_cursor_execute" if clock_advances_on == "row_lock" else "before_cursor_execute"
+    event.listen(db, event_name, advance_clock)
+    try:
+        response = api.put(f"/appointments/{original['id']}", json=booking("16:00", "17:00"))
+    finally:
+        event.remove(db, event_name, advance_clock)
+
+    assert response.status_code == 422
+    assert response.json()["fields"] == ["starts_at"]
+    assert api.get("/appointments").json()["items"] == [original]
+    history = api.get("/appointments/history", params={"appointment_id": original["id"]}).json()["items"]
+    assert [entry["operation"] for entry in history] == ["created"]
