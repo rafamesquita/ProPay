@@ -215,6 +215,8 @@ A API aplica Domain-Driven Design (DDD) ao contexto de agendamentos. O domínio 
 
 **Logs de acesso.** O proxy registra o caminho da API sem os parâmetros da busca. O Uvicorn roda com seu log de acesso desativado na configuração do Docker.
 
+**Limites de tráfego.** No Compose, o Nginx aplica os limites por IP e global na entrada do frontend. A API aplica somente sua cota global às conexões que chegam do endereço reservado ao Nginx na rede `frontend_proxy`. Conexões diretas continuam sujeitas às cotas por IP e global da API. A identificação usa o IP da conexão TCP, com cabeçalhos de encaminhamento desativados. Se a sub-rede padrão conflitar com outra rede local, ajuste `BOOKFLOW_PROXY_SUBNET` e `BOOKFLOW_TRUSTED_PROXY_IP` juntos.
+
 **Limites.** O FastAPI permite 20 requisições por segundo por IP de conexão, com rajada de 40, e 80 por segundo no total por processo, com rajada de 120. Ajuste `BOOKFLOW_IP_RATE`, `BOOKFLOW_IP_BURST`, `BOOKFLOW_GLOBAL_RATE` e `BOOKFLOW_GLOBAL_BURST` no `.env`. O Nginx limita `/api/` a 12 por segundo por IP, com rajada de 24, e 60 por segundo no total, com rajada de 90. O Nginx e a API aceitam até 16 KiB no corpo de POST e PUT. Um corpo maior recebe `413`; ao alcançar a cota de requisições, o cliente recebe `429` com `Retry-After`.
 
 ## Limitações e possíveis evoluções

@@ -18,6 +18,7 @@ app.add_middleware(
     ip_burst=settings.bookflow_ip_burst,
     global_rate=settings.bookflow_global_rate,
     global_burst=settings.bookflow_global_burst,
+    trusted_proxy_ip=str(settings.bookflow_trusted_proxy_ip) if settings.bookflow_trusted_proxy_ip else None,
 )
 app.include_router(routes.router)
 app.include_router(system.router)

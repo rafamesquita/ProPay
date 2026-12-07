@@ -35,6 +35,10 @@ services:
       BOOKFLOW_IP_BURST: ${BOOKFLOW_IP_BURST:-40}
       BOOKFLOW_GLOBAL_RATE: ${BOOKFLOW_GLOBAL_RATE:-80}
       BOOKFLOW_GLOBAL_BURST: ${BOOKFLOW_GLOBAL_BURST:-120}
+      BOOKFLOW_TRUSTED_PROXY_IP: ${BOOKFLOW_TRUSTED_PROXY_IP:-172.30.83.254}
+    networks:
+      - default
+      - frontend_proxy
     volumes:
       - ./.secrets/api:/run/bookflow:ro
     ports:
@@ -46,6 +50,9 @@ services:
   frontend:
     profiles: ["frontend"]
     build: ./frontend
+    networks:
+      frontend_proxy:
+        ipv4_address: ${BOOKFLOW_TRUSTED_PROXY_IP:-172.30.83.254}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-4200}:80"
     depends_on:
@@ -72,3 +79,9 @@ services:
 
 volumes:
   pgdata:
+
+networks:
+  frontend_proxy:
+    ipam:
+      config:
+        - subnet: ${BOOKFLOW_PROXY_SUBNET:-172.30.83.0/24}
