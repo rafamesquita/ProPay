@@ -16,7 +16,7 @@
 | Token, limites, erros e saúde | [app/http/](app/http/), [app/main.py](app/main.py) e os testes correspondentes |
 | Contrato HTTP consumido pela agenda | [Serviço Angular](frontend/src/appointments-api.service.ts) |
 | Formulários, horários locais e navegação | [frontend/src/main.ts](frontend/src/main.ts), [frontend/src/agenda.html](frontend/src/agenda.html) e [frontend/src/local-time.ts](frontend/src/local-time.ts) |
-| Ambiente e validação automática | [compose.yaml](compose.yaml), [frontend/nginx.conf](frontend/nginx.conf), [migrations/](migrations/) |
+| Ambiente e validação automática | [compose.yaml](compose.yaml), [frontend/nginx.conf](frontend/nginx.conf), [migrations/](migrations/) e [CI](.github/workflows/ci.yaml) |
 
 ## Como implementar uma funcionalidade nova
 

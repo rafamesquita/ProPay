@@ -10,7 +10,7 @@ O BookFlow gerencia agendamentos de consultas com FastAPI, PostgreSQL 18 e uma i
 | Regras de negócio | Validação de CPF, e-mail e horários com fuso. O PostgreSQL rejeita duplicidades e sobreposições para o mesmo profissional, inclusive sob concorrência. |
 | Agenda web | Criação, edição, exclusão com confirmação e filtros que consultam a API. A agenda exibe os horários no fuso do navegador. A aba Histórico inclui consultas excluídas. |
 | Proteção da API | Token Bearer para as rotas de agendamento, hash fora do Git e limites de tráfego no FastAPI e no Nginx. |
-| Ambiente e verificação | Docker Compose, migrations SQL versionadas e testes automatizados com PostgreSQL isolado. |
+| Ambiente e verificação | Docker Compose, migrations SQL versionadas e testes automatizados com PostgreSQL isolado no GitHub Actions. |
 | Contexto para manutenção | O [AGENTS.md](AGENTS.md), o MCP local e a skill de code review orientam futuras mudanças. |
 
 ## Demonstração da agenda
@@ -186,6 +186,8 @@ Se quiser rodar só a integração, acrescente `-m integration`. Se mudar `TEST_
 | Token | [Testes de autenticação](tests/test_auth.py) cobrem token ausente ou inválido, configuração ausente e invalidação do token ao trocar o hash. |
 | Limites | [Testes do limitador](tests/test_rate_limit.py) cobrem `429`, reposição da cota, limite global e independência entre origens. |
 | Health | [Testes de saúde](tests/test_health.py) cobrem banco acessível e resposta pública de erro sem detalhes internos. |
+
+O [workflow de CI](.github/workflows/ci.yaml) roda o backend e o MCP com PostgreSQL descartável. Também executa os testes de horário do Angular, valida o Compose e verifica a página e as rotas da API via Nginx.
 
 Para compilar somente o frontend fora do Docker, use Node.js 22.12+ da série 22. Em `frontend/`, rode `npm ci`, `npm test` e `npm run build`. Os testes de frontend verificam horários locais que não existem ou ocorrem duas vezes durante mudanças no fuso. Para desenvolver com atualização automática, rode `npm start` com a API na porta 8000. Para rodar essa API fora do container, inicie `docker compose up -d --wait db`, aplique `uv run python -m app.migrate` e execute `uv run uvicorn app.main:app --reload --no-proxy-headers --no-access-log --limit-concurrency 128`.
 
