@@ -7,6 +7,9 @@ from uuid import UUID
 
 class AppointmentProblem(StrEnum):
     VALIDATION = "VALIDATION_ERROR"
+    NOT_FOUND = "APPOINTMENT_NOT_FOUND"
+    ALREADY_STARTED = "APPOINTMENT_ALREADY_STARTED"
+    STALE = "STALE_APPOINTMENT"
     CONFLICT = "APPOINTMENT_CONFLICT"
 
 
@@ -15,6 +18,11 @@ class AppointmentError(Exception):
         super().__init__(message)
         self.code = code
         self.field = field
+
+
+class AppointmentNotFound(AppointmentError):
+    def __init__(self):
+        super().__init__(AppointmentProblem.NOT_FOUND, "Agendamento não encontrado.")
 
 
 class AppointmentConflict(AppointmentError):
@@ -90,3 +98,14 @@ class Appointment(AppointmentDetails):
     id: UUID
     created_at: datetime
     updated_at: datetime
+
+    def validate_for_edit(self, now: datetime, expected_updated_at: datetime | None) -> None:
+        if self.starts_at <= now:
+            raise AppointmentError(
+                AppointmentProblem.ALREADY_STARTED, "Agendamentos já iniciados não podem ser editados.",
+            )
+        if expected_updated_at is not None and self.updated_at != expected_updated_at:
+            raise AppointmentError(
+                AppointmentProblem.STALE,
+                "O agendamento mudou desde que foi aberto. Feche e abra a edição novamente.",
+            )

@@ -5,7 +5,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from app.domain.appointments import (
-    Appointment, AppointmentDetails, AppointmentError, AppointmentPeriod, AppointmentProblem,
+    Appointment, AppointmentDetails, AppointmentError, AppointmentNotFound, AppointmentPeriod, AppointmentProblem,
     Client, Person,
 )
 
@@ -28,7 +28,9 @@ class RetryableWrite(Exception):
 
 
 class AppointmentWriter(Protocol):
-    def create(self, appointment_id: UUID, details: AppointmentDetails) -> Appointment: ...
+    def lock(self, appointment_id: UUID) -> Appointment | None: ...
+
+    def save(self, appointment_id: UUID, details: AppointmentDetails, *, update: bool) -> Appointment: ...
 
 
 class AppointmentRepository(Protocol):
@@ -40,17 +42,39 @@ class AppointmentService:
         self.repository = repository
 
     def create(self, request: BookingRequest, now: datetime) -> Appointment:
-        details = request.to_details(now)
-        appointment_id = uuid4()
+        return self._save(request.to_details(now), now, uuid4(), update=False)
+
+    def update(
+        self, appointment_id: UUID, request: BookingRequest, now: datetime,
+        *, expected_updated_at: datetime | None,
+    ) -> Appointment:
+        return self._save(
+            request.to_details(now), now, appointment_id, update=True, expected_updated_at=expected_updated_at,
+        )
+
+    def _save(
+        self, details: AppointmentDetails, now: datetime, appointment_id: UUID,
+        *, update: bool, expected_updated_at: datetime | None = None,
+    ) -> Appointment:
         try:
-            return self._create_once(appointment_id, details)
+            return self._save_once(appointment_id, details, now, update, expected_updated_at)
         except RetryableWrite:
             # The failed transaction already rolled back. Retry only once.
-            return self._create_once(appointment_id, details)
+            return self._save_once(appointment_id, details, now, update, expected_updated_at)
 
-    def _create_once(self, appointment_id: UUID, details: AppointmentDetails) -> Appointment:
+    def _save_once(
+        self, appointment_id: UUID, details: AppointmentDetails, now: datetime,
+        update: bool, expected_updated_at: datetime | None,
+    ) -> Appointment:
         with self.repository.transaction() as writer:
-            return writer.create(appointment_id, details)
+            if update:
+                previous = writer.lock(appointment_id)
+                if previous is None:
+                    raise AppointmentNotFound()
+                previous.validate_for_edit(now, expected_updated_at)
+                if AppointmentDetails(previous.client, previous.professional, previous.period) == details:
+                    return previous
+            return writer.save(appointment_id, details, update=update)
 
 
 def utc_now() -> datetime:

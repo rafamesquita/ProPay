@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from pydantic import AwareDatetime
 
 from app.application.appointments import AppointmentService, utc_now
 from app.dependencies import appointment_service
@@ -24,3 +26,18 @@ Now = Annotated[datetime, Depends(utc_now)]
 })
 def create(data: AppointmentInput, service: Service, now: Now) -> Appointment:
     return Appointment.model_validate(service.create(data.to_booking_request(), now), from_attributes=True)
+
+
+@router.put("/{appointment_id}", responses={
+    409: {"model": ErrorResponse, "description": "Conflito de horário ou agendamento já iniciado"},
+    404: {"model": ErrorResponse, "description": "Agendamento não encontrado"},
+    412: {"model": ErrorResponse, "description": "O agendamento foi alterado por outra edição"},
+})
+def update(
+    appointment_id: UUID, data: AppointmentInput, service: Service, now: Now,
+    expected_updated_at: Annotated[AwareDatetime | None, Query(
+        description="Valor de updated_at recebido ao abrir a edição",
+    )] = None,
+) -> Appointment:
+    appointment = service.update(appointment_id, data.to_booking_request(), now, expected_updated_at=expected_updated_at)
+    return Appointment.model_validate(appointment, from_attributes=True)

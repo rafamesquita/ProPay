@@ -21,6 +21,19 @@ INSERT = text("""
     RETURNING *
 """)
 
+UPDATE = text("""
+    UPDATE appointments SET
+        client_name = :client_name, client_cpf = :client_cpf,
+        client_email = :client_email, professional_name = :professional_name,
+        professional_cpf = :professional_cpf, starts_at = :starts_at,
+        ends_at = :ends_at, updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+    WHERE id = :id
+    RETURNING *
+""")
+
+LOCK_APPOINTMENT = text("SELECT * FROM appointments WHERE id = :id FOR UPDATE")
+
+
 def _to_appointment(row) -> Appointment:
     return Appointment(
         id=row.id,
@@ -36,8 +49,13 @@ class PostgresAppointmentWriter:
     def __init__(self, connection: Connection):
         self.connection = connection
 
-    def create(self, appointment_id: UUID, details: AppointmentDetails) -> Appointment:
-        row = self.connection.execute(INSERT, {
+    def lock(self, appointment_id: UUID) -> Appointment | None:
+        row = self.connection.execute(LOCK_APPOINTMENT, {"id": appointment_id}).one_or_none()
+        return _to_appointment(row) if row is not None else None
+
+    def save(self, appointment_id: UUID, details: AppointmentDetails, *, update: bool) -> Appointment:
+        statement = UPDATE if update else INSERT
+        row = self.connection.execute(statement, {
             "id": appointment_id,
             "client_name": details.client.name,
             "client_cpf": details.client.cpf,
