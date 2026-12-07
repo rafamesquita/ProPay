@@ -14,8 +14,8 @@
 | Regras de agendamento e edição | [app/domain/appointments.py](app/domain/appointments.py) e [tests/test_appointment_domain.py](tests/test_appointment_domain.py) |
 | Casos de uso, persistência, concorrência e histórico | [app/application/appointments.py](app/application/appointments.py), [app/infrastructure/appointments.py](app/infrastructure/appointments.py), [migrations/](migrations/) e [tests/test_appointments.py](tests/test_appointments.py) |
 | Token, limites, erros e saúde | [app/http/](app/http/), [app/main.py](app/main.py) e os testes correspondentes |
-| Contrato HTTP consumido pela agenda | [Serviço Angular](frontend/src/appointments-api.service.ts) |
-| Formulários, horários locais e navegação | [frontend/src/main.ts](frontend/src/main.ts), [frontend/src/agenda.html](frontend/src/agenda.html) e [frontend/src/local-time.ts](frontend/src/local-time.ts) |
+| Contrato HTTP consumido pela agenda | [Serviço Angular](frontend/src/services/appointments-api.service.ts) |
+| Formulários, histórico e navegação | [Componentes Angular](frontend/src/components/) e [horários locais](frontend/src/local-time.ts) |
 | Ambiente e validação automática | [compose.yaml](compose.yaml), [frontend/nginx.conf](frontend/nginx.conf), [migrations/](migrations/) e [CI](.github/workflows/ci.yaml) |
 
 ## Como implementar uma funcionalidade nova

@@ -1,0 +1,28 @@
+<dialog #editor aria-labelledby="editor-title" (cancel)="saving() && $event.preventDefault()" (close)="clearError()">
+    @if (errorMessage(); as message) {
+      <div class="toast toast-error" role="alert">{{ message }}</div>
+    }
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <h2 id="editor-title">{{ editing() ? 'Editar agendamento' : 'Novo agendamento' }}</h2>
+      <fieldset [disabled]="saving()">
+        <legend>Cliente</legend>
+        <label>Nome<input formControlName="clientName" required autofocus></label>
+        <label>CPF<input #clientCpf formControlName="clientCpf" inputmode="numeric" placeholder="000.000.000-00" (input)="formatCpf(clientCpf, 'clientCpf')" required></label>
+        <label class="wide">E-mail<input formControlName="email" type="email" required></label>
+      </fieldset>
+      <fieldset [disabled]="saving()">
+        <legend>Profissional</legend>
+        <label>Nome<input formControlName="professionalName" required></label>
+        <label>CPF<input #professionalCpf formControlName="professionalCpf" inputmode="numeric" placeholder="000.000.000-00" (input)="formatCpf(professionalCpf, 'professionalCpf')" required></label>
+      </fieldset>
+      <fieldset [disabled]="saving()">
+        <legend>Horário</legend>
+        <label>Início<input type="datetime-local" step="any" formControlName="start" required></label>
+        <label>Término<input type="datetime-local" step="any" formControlName="end" required></label>
+      </fieldset>
+      <div class="form-actions">
+        <button type="button" (click)="close()" [disabled]="saving()">Cancelar</button>
+        <button class="primary" type="submit" [disabled]="saving()">{{ saving() ? 'Salvando…' : 'Salvar agendamento' }}</button>
+      </div>
+    </form>
+</dialog>

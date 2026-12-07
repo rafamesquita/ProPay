@@ -203,7 +203,7 @@ A API aplica Domain-Driven Design (DDD) ao contexto de agendamentos. O domínio 
 | [Repositório PostgreSQL](app/infrastructure/appointments.py) | Implementação do contrato com SQL parametrizado, trava de linha, filtros, paginação e tradução de conflitos do banco. |
 | [Composição](app/main.py) e [dependências](app/dependencies.py) | Montam a API FastAPI e injetam o repositório PostgreSQL nos casos de uso. |
 | [Migrations](migrations/) | `001` cria os agendamentos e a restrição de sobreposição com `btree_gist`. `002` habilita `unaccent` para a busca. `003` cria a tabela e o índice do histórico. O papel que aplica as migrations precisa poder criar as extensões. |
-| [Frontend](frontend/src/) e [Nginx](frontend/nginx.conf) | O componente Angular cuida da tela e injeta o [serviço HTTP](frontend/src/appointments-api.service.ts). Nginx encaminha `/api/` e limita o tráfego no proxy. |
+| [Frontend](frontend/src/) e [Nginx](frontend/nginx.conf) | Os [componentes Angular](frontend/src/components/) cuidam da tela e usam o [serviço HTTP](frontend/src/services/appointments-api.service.ts). Nginx encaminha `/api/` e limita o tráfego no proxy. |
 
 **Padrões de projeto.** `Cpf` valida os dígitos verificadores e guarda a forma canônica. `AppointmentPeriod` exige fuso, converte para UTC e rejeita duração zero ou negativa. O caso de uso valida o início contra o relógio recebido. O Repository concentra o SQL, e a unidade de trabalho delimita a gravação do agendamento e do histórico na mesma conexão e transação. No Angular, a tela usa Injeção de Dependência para receber o serviço HTTP. A busca observa os filtros com RxJS e usa `switchMap` para cancelar a consulta anterior ao aplicar uma busca nova.
 
