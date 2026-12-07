@@ -100,7 +100,7 @@ Use `PUT /appointments/{appointment_id}` com os dados completos da consulta. A A
 
 ## Listar agendamentos
 
-Use `GET /appointments` para receber a lista de consultas em ordem crescente de início. Quando duas consultas têm o mesmo início, o identificador desempata a ordem. O endpoint devolve `200` com uma lista vazia quando o banco ainda não tem agendamentos.
+Use `GET /appointments` para receber a lista de consultas em ordem crescente de início. Quando duas consultas têm o mesmo início, o identificador desempata a ordem. A resposta inclui `items`, `page`, `page_size`, `total` e `total_pages`. Use `page` a partir de 1 e `page_size` entre 1 e 100 (padrão 20). Uma página sem resultados devolve `200` com `items` vazio.
 
 ## Execução dos testes
 

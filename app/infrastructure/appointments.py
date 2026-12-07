@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import DBAPIError
 
-from app.application.appointments import RetryableWrite
+from app.application.appointments import Page, RetryableWrite
 from app.domain.appointments import Appointment, AppointmentConflict, AppointmentDetails, AppointmentPeriod, Client, Cpf, Person
 
 
@@ -87,7 +87,17 @@ class PostgresAppointmentRepository:
                 raise RetryableWrite() from error
             raise
 
-    def list_appointments(self) -> list[Appointment]:
+    def list_appointments(self, *, page: int, page_size: int) -> Page[Appointment]:
+        offset = (page - 1) * page_size
+        items = []
         with self.engine.connect() as connection:
-            rows = connection.execute(text("SELECT * FROM appointments ORDER BY starts_at, id"))
-            return [_to_appointment(row) for row in rows]
+            # Both queries see the same snapshot even if another request changes the agenda.
+            connection.execution_options(isolation_level="REPEATABLE READ")
+            total = connection.execute(text("SELECT count(*) FROM appointments")).scalar_one()
+            if offset < total:
+                rows = connection.execute(text("""
+                    SELECT * FROM appointments
+                    ORDER BY starts_at, id LIMIT :limit OFFSET :offset
+                """), {"limit": page_size, "offset": offset})
+                items = [_to_appointment(row) for row in rows]
+        return Page(items, page, page_size, total)

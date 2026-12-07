@@ -7,7 +7,7 @@ from pydantic import AwareDatetime
 
 from app.application.appointments import AppointmentService, utc_now
 from app.dependencies import appointment_service
-from app.http.schemas import Appointment, AppointmentInput, ErrorResponse
+from app.http.schemas import Appointment, AppointmentInput, AppointmentPage, ErrorResponse
 
 router = APIRouter(
     prefix="/appointments",
@@ -44,8 +44,10 @@ def update(
 
 
 @router.get("")
-def list_all(service: Service) -> list[Appointment]:
-    return [
-        Appointment.model_validate(appointment, from_attributes=True)
-        for appointment in service.list_appointments()
-    ]
+def list_all(
+    service: Service,
+    page: Annotated[int, Query(ge=1, description="Número da página")] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100, description="Agendamentos por página")] = 20,
+) -> AppointmentPage:
+    result = service.list_appointments(page=page, page_size=page_size)
+    return AppointmentPage.model_validate(result, from_attributes=True)

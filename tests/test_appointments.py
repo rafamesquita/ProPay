@@ -155,7 +155,7 @@ def test_started_appointment_cannot_move_to_a_future_period(api, monkeypatch):
 def test_list_appointments_starts_empty(api):
     response = api.get("/appointments")
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json() == {"items": [], "page": 1, "page_size": 20, "total": 0, "total_pages": 0}
 
 
 def test_list_appointments_orders_by_start_then_id(api):
@@ -168,4 +168,14 @@ def test_list_appointments_orders_by_start_then_id(api):
     response = api.get("/appointments")
 
     assert response.status_code == 200
-    assert response.json() == [*tied, later.json()]
+    assert response.json()["items"] == [*tied, later.json()]
+    pages = [api.get("/appointments", params={"page": i, "page_size": 1}).json() for i in range(1, 5)]
+    assert [item for page in pages for item in page["items"]] == [*tied, later.json()]
+    assert pages[-1] == {"items": [], "page": 4, "page_size": 1, "total": 3, "total_pages": 3}
+
+
+@pytest.mark.parametrize(("field", "value"), [("page", 0), ("page_size", 0), ("page_size", 101)])
+def test_invalid_pagination(api, field, value):
+    response = api.get("/appointments", params={field: value})
+    assert response.status_code == 422
+    assert response.json()["fields"] == [field]

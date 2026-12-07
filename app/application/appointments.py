@@ -1,7 +1,7 @@
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Generic, Protocol, TypeVar
 from uuid import UUID, uuid4
 
 from app.domain.appointments import (
@@ -23,6 +23,21 @@ class BookingRequest:
         return AppointmentDetails(self.client, self.professional, AppointmentPeriod(self.starts_at, self.ends_at))
 
 
+Item = TypeVar("Item")
+
+
+@dataclass(frozen=True)
+class Page(Generic[Item]):
+    items: list[Item]
+    page: int
+    page_size: int
+    total: int
+
+    @property
+    def total_pages(self) -> int:
+        return (self.total + self.page_size - 1) // self.page_size
+
+
 class RetryableWrite(Exception):
     """A transação foi revertida e pode ser repetida."""
 
@@ -36,7 +51,7 @@ class AppointmentWriter(Protocol):
 class AppointmentRepository(Protocol):
     def transaction(self) -> AbstractContextManager[AppointmentWriter]: ...
 
-    def list_appointments(self) -> list[Appointment]: ...
+    def list_appointments(self, *, page: int, page_size: int) -> Page[Appointment]: ...
 
 
 class AppointmentService:
@@ -78,8 +93,8 @@ class AppointmentService:
                     return previous
             return writer.save(appointment_id, details, update=update)
 
-    def list_appointments(self) -> list[Appointment]:
-        return self.repository.list_appointments()
+    def list_appointments(self, *, page: int, page_size: int) -> Page[Appointment]:
+        return self.repository.list_appointments(page=page, page_size=page_size)
 
 
 def utc_now() -> datetime:

@@ -1,6 +1,6 @@
 import re
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Generic, TypeVar
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, EmailStr, StringConstraints, field_validator
@@ -82,3 +82,18 @@ class Appointment(AppointmentInput):
     @classmethod
     def timestamps_to_utc(cls, value: datetime) -> datetime:
         return value.astimezone(UTC)
+
+
+PageItem = TypeVar("PageItem")
+
+
+class Page(BaseModel, Generic[PageItem]):
+    items: list[PageItem]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
+
+
+class AppointmentPage(Page[Appointment]):
+    pass
