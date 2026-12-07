@@ -18,11 +18,11 @@ const emptyPage: Page<AgendaItem> = { items: [], page: 1, page_size: 1, total: 0
 const emptyFilters = { q: '', date: '' };
 const cpfLength = 11;
 const cpfPattern = /^[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}$/;
-const namePattern = /^(?=.*\p{L})[\p{L}\p{M} ]+$/u;
+const namePattern = /^(?=.*\p{L})[\p{L}\p{M} '\u2019\-]+$/u;
 const nameValidators = [Validators.required, Validators.maxLength(200), Validators.pattern(namePattern)];
 
 function nameCharacters(value: string): string {
-  return value.replace(/[^\p{L}\p{M} ]/gu, '');
+  return value.replace(/[^\p{L}\p{M} '\u2019\-]/gu, '');
 }
 
 function cpfDigits(value: string): string {
@@ -379,7 +379,7 @@ class AgendaComponent {
     const existing = this.editing();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.showToast('error', 'Confira os campos obrigatórios. Use letras e espaços nos nomes e 11 dígitos em cada CPF.', 'editor');
+      this.showToast('error', 'Confira os campos obrigatórios. Use letras, espaços, apóstrofos ou hífens nos nomes e 11 dígitos em cada CPF.', 'editor');
       return;
     }
 
