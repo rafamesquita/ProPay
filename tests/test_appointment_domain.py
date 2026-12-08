@@ -2,8 +2,8 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from app.application.appointments import BookingRequest
-from app.domain.appointments import (
+from app.modules.appointments.application.appointments import BookingRequest
+from app.modules.appointments.domain.appointments import (
     AppointmentDetails, AppointmentError, AppointmentPeriod, AppointmentProblem, Client, Cpf, Person,
 )
 

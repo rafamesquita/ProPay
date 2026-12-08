@@ -4,15 +4,15 @@
 
 1. Leia [CHALLENGE.md](CHALLENGE.md) para entender RN01–RN10 e [README.md](README.md) para conhecer o contrato entregue e os comandos do ambiente. Preserve o enunciado original.
 2. Consulte `git status --short` e preserve alterações existentes. Identifique a rota, a regra e o teste mais próximos antes de editar.
-3. Siga o fluxo interface HTTP → casos de uso → domínio e contrato do repositório. Conecte a implementação PostgreSQL em `app/dependencies.py`. Mantenha FastAPI e SQLAlchemy fora do domínio e da camada de aplicação.
+3. Siga o fluxo interface HTTP → casos de uso → domínio e contrato do repositório. Conecte a implementação PostgreSQL em `app/modules/appointments/dependencies.py`. Mantenha FastAPI e SQLAlchemy fora do domínio e da camada de aplicação.
 
 ## Mapa do código
 
 | Mudança | Comece por |
 | --- | --- |
-| Contrato HTTP | [app/http/routes.py](app/http/routes.py), [app/http/schemas.py](app/http/schemas.py) e [tests/test_appointment_validation.py](tests/test_appointment_validation.py) |
-| Regras de agendamento e edição | [app/domain/appointments.py](app/domain/appointments.py) e [tests/test_appointment_domain.py](tests/test_appointment_domain.py) |
-| Casos de uso, persistência, concorrência e histórico | [app/application/appointments.py](app/application/appointments.py), [app/infrastructure/appointments.py](app/infrastructure/appointments.py), [migrations/](migrations/) e [tests/test_appointments.py](tests/test_appointments.py) |
+| Contrato HTTP | [app/modules/appointments/http/routes.py](app/modules/appointments/http/routes.py), [app/modules/appointments/http/schemas.py](app/modules/appointments/http/schemas.py) e [tests/test_appointment_validation.py](tests/test_appointment_validation.py) |
+| Regras de agendamento e edição | [app/modules/appointments/domain/appointments.py](app/modules/appointments/domain/appointments.py) e [tests/test_appointment_domain.py](tests/test_appointment_domain.py) |
+| Casos de uso, persistência, concorrência e histórico | [app/modules/appointments/application/appointments.py](app/modules/appointments/application/appointments.py), [app/modules/appointments/infrastructure/appointments.py](app/modules/appointments/infrastructure/appointments.py), [migrations/](migrations/) e [tests/test_appointments.py](tests/test_appointments.py) |
 | Token, limites, erros e saúde | [app/http/](app/http/), [app/main.py](app/main.py) e os testes correspondentes |
 | Contrato HTTP consumido pela agenda | [Serviço Angular](frontend/src/services/appointments-api.service.ts) |
 | Formulários, histórico e navegação | [Componentes Angular](frontend/src/components/) e [horários locais](frontend/src/local-time.ts) |
@@ -21,12 +21,18 @@
 ## Como implementar uma funcionalidade nova
 
 1. **Defina o comportamento.** Localize uma operação semelhante no mapa acima e confirme a rota, os parâmetros, a resposta, os erros e as RN afetadas. Se a tarefa deixar em aberto uma decisão de produto que muda o contrato ou os dados persistidos, peça essa decisão antes de editar.
-2. **Coloque cada regra na camada responsável.** Use `app/http/` para o contrato e o formato de entrada. Modele regras de negócio em `app/domain/`, reutilizando os Value Objects. Coordene o caso de uso e a transação em `app/application/`. Ligue adaptadores concretos em `app/dependencies.py`.
-3. **Adapte a persistência quando necessário.** Se o caso de uso precisar de uma operação nova, atualize o contrato do repositório e sua implementação em `app/infrastructure/`. Use SQL parametrizado. Se o esquema mudar, crie uma migration numerada e valide tanto a instalação limpa quanto a atualização de um banco descartável com dados da versão anterior.
+2. **Coloque cada regra na camada responsável.** No módulo afetado, use `http/` para o contrato e o formato de entrada, `domain/` para as regras e `application/` para o caso de uso e a transação. Reutilize os Value Objects do módulo. Ligue os adaptadores concretos na composição de dependências.
+3. **Adapte a persistência quando necessário.** Se o caso de uso precisar de uma operação nova, atualize o contrato do repositório e a implementação em `infrastructure/` dentro do módulo. Use SQL parametrizado. Se o esquema mudar, crie uma migration numerada e valide tanto a instalação limpa quanto a atualização de um banco descartável com dados da versão anterior.
 4. **Acompanhe o contrato até o consumidor.** Preserve o comportamento existente nos caminhos fora do escopo. Se a Agenda Angular consumir o contrato alterado, atualize as chamadas em `appointments-api.service.ts` e confira o fluxo na interface. Mantenha filtros, ordenação e paginação na API.
 5. **Valide pelas camadas tocadas.** Teste regras no domínio sem banco e valide entradas, status e respostas pela interface HTTP. Use PostgreSQL descartável para conferir consultas, persistência, rollback e concorrência quando a mudança afetar esses comportamentos.
 
 Como referência, a listagem passa pela rota HTTP, pelo serviço de agendamentos e pelo repositório PostgreSQL. O schema HTTP define a resposta. A filtragem, a ordenação, a contagem e a paginação ficam no SQL.
+
+## Como introduzir um módulo
+
+- Implemente extensões da agenda em `app/modules/appointments/`. Quando uma capacidade tiver responsabilidades e regras próprias ou a tarefa pedir um módulo, defina quais dados e operações ele controla e adicione as camadas necessárias.
+- Use casos de uso ou contratos explícitos para integrar módulos. Cada módulo aplica suas regras e controla a gravação dos próprios dados. Registre as rotas no `app/main.py` e mantenha autenticação, limites e conexão com o banco nas camadas compartilhadas da API.
+- Verifique os contratos e as regras já existentes no fluxo completo. Cubra a integração entre módulos quando ela fizer parte do comportamento solicitado.
 
 ## Padrões de código
 
@@ -62,7 +68,7 @@ Antes de um commit solicitado ou em uma revisão da API, use a skill [bookflow-c
 - Backend sem banco — `uv run --locked pytest -m "not integration"`.
 - Persistência e concorrência — suba o serviço descartável `db-test`, configure `TEST_DATABASE_URL` conforme o README e rode `uv run --locked pytest`. A suíte cria um banco isolado por execução.
 - Frontend — em `frontend/`, rode `npm ci`, `npm test` e `npm run build`.
-- Contrato ou operação — atualize exemplos do README quando o comportamento mudar. Ao mudar respostas HTTP, mantenha os modelos e status do OpenAPI em `app/http/routes.py` e `app/http/schemas.py` alinhados aos corpos reais da API.
+- Contrato ou operação — atualize exemplos do README quando o comportamento mudar. Ao mudar respostas HTTP, mantenha os modelos e status do OpenAPI em `app/modules/appointments/http/routes.py` e `app/modules/appointments/http/schemas.py` alinhados aos corpos reais da API.
 - Antes de concluir, confira o caminho alterado pelo ponto de entrada normal, revise o diff e registre os testes executados e as verificações pendentes. Antes de um push autorizado, confira o endereço e a branch com `git remote -v` e `git status --short --branch`. Use o destino indicado na solicitação.
 
 ## MCP local

@@ -4,10 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime
 
-from app.application.appointments import AppointmentService, Clock, utc_now
-from app.dependencies import appointment_service
+from app.modules.appointments.application.appointments import AppointmentService, Clock, utc_now
+from app.modules.appointments.dependencies import appointment_service
 from app.http.auth import require_token
-from app.http.schemas import (
+from app.modules.appointments.http.schemas import (
     Appointment, AppointmentHistoryPage, AppointmentInput, AppointmentPage,
     AuthenticationErrorResponse, ErrorResponse, FilterDate,
 )

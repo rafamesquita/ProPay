@@ -197,11 +197,12 @@ A API aplica Domain-Driven Design (DDD) ao contexto de agendamentos. O domínio 
 
 | Componente | Responsabilidade |
 | --- | --- |
-| [Interface HTTP](app/http/) | Rotas, schemas, validação do formato de entrada, autenticação, limites e tradução dos erros para HTTP. |
-| [Domínio de agendamentos](app/domain/appointments.py) | Entidade e dados de agendamento, regras de horário e edição, Value Objects de CPF e período e comparação de alterações. Independe de FastAPI e SQLAlchemy. |
-| [Aplicação](app/application/appointments.py) | Casos de uso de criação, edição, exclusão, listagem e histórico. Coordena a unidade de trabalho pelo contrato do repositório. |
-| [Repositório PostgreSQL](app/infrastructure/appointments.py) | Implementação do contrato com SQL parametrizado, trava de linha, filtros, paginação e tradução de conflitos do banco. |
-| [Composição](app/main.py) e [dependências](app/dependencies.py) | Montam a API FastAPI e injetam o repositório PostgreSQL nos casos de uso. |
+| [HTTP de agendamentos](app/modules/appointments/http/) | Rotas, schemas, validação do formato de entrada e tradução dos erros de agendamento para HTTP. |
+| [HTTP compartilhado](app/http/) | Autenticação, limites, health check e tratamento de erros da aplicação. |
+| [Domínio de agendamentos](app/modules/appointments/domain/appointments.py) | Entidade e dados de agendamento, regras de horário e edição, Value Objects de CPF e período e comparação de alterações. Independe de FastAPI e SQLAlchemy. |
+| [Aplicação](app/modules/appointments/application/appointments.py) | Casos de uso de criação, edição, exclusão, listagem e histórico. Coordena a unidade de trabalho pelo contrato do repositório. |
+| [Repositório PostgreSQL](app/modules/appointments/infrastructure/appointments.py) | Implementação do contrato com SQL parametrizado, trava de linha, filtros, paginação e tradução de conflitos do banco. |
+| [Composição](app/main.py) e [dependências](app/modules/appointments/dependencies.py) | Montam a API FastAPI e injetam o repositório PostgreSQL nos casos de uso. |
 | [Migrations](migrations/) | `001` cria os agendamentos e a restrição de sobreposição com `btree_gist`. `002` habilita `unaccent` para a busca. `003` cria a tabela e o índice do histórico. O papel que aplica as migrations precisa poder criar as extensões. |
 | [Frontend](frontend/src/) e [Nginx](frontend/nginx.conf) | Os [componentes Angular](frontend/src/components/) cuidam da tela e usam o [serviço HTTP](frontend/src/services/appointments-api.service.ts). Nginx encaminha `/api/` e limita o tráfego no proxy. |
 

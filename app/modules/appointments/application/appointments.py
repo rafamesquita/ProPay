@@ -6,7 +6,7 @@ from typing import Generic, Literal, Protocol, TypeVar
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from app.domain.appointments import (
+from app.modules.appointments.domain.appointments import (
     Appointment, AppointmentDetails, AppointmentError, AppointmentNotFound, AppointmentPeriod, AppointmentProblem,
     Change, Client, Person,
 )
