@@ -21,12 +21,14 @@ class Bucket:
 class RateLimitMiddleware:
     def __init__(
         self, app: ASGIApp, *, ip_rate: int, ip_burst: int, global_rate: int, global_burst: int,
+        trusted_proxy_ip: str | None = None,
     ) -> None:
         self.app = app
         self.ip_rate = ip_rate
         self.ip_burst = ip_burst
         self.global_rate = global_rate
         self.global_burst = global_burst
+        self.trusted_proxy_ip = trusted_proxy_ip
         self.global_bucket = Bucket(global_burst, monotonic())
         self.clients: OrderedDict[str, Bucket] = OrderedDict()
         self.lock = Lock()
@@ -37,6 +39,10 @@ class RateLimitMiddleware:
             self.global_bucket.refill(now, self.global_rate, self.global_burst)
             if self.global_bucket.tokens < 1:
                 return ceil((1 - self.global_bucket.tokens) / self.global_rate)
+
+            if ip == self.trusted_proxy_ip:
+                self.global_bucket.tokens -= 1
+                return None
 
             bucket = self.clients.get(ip)
             if bucket is None:

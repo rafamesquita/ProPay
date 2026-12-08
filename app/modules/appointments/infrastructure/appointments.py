@@ -8,8 +8,8 @@ from sqlalchemy import Connection, Engine, bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import DBAPIError
 
-from app.application.appointments import HistoryEvent, Operation, Page, RetryableWrite
-from app.domain.appointments import (
+from app.modules.appointments.application.appointments import HistoryEvent, Operation, Page, RetryableWrite
+from app.modules.appointments.domain.appointments import (
     Appointment, AppointmentConflict, AppointmentDetails, AppointmentPeriod, Change, Client, Cpf, Person,
 )
 

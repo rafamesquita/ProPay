@@ -5,25 +5,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.application.appointments import RetryableWrite
-from app.domain.appointments import AppointmentError, AppointmentProblem
 from app.infrastructure import database
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-APPOINTMENT_STATUS = {
-    AppointmentProblem.VALIDATION: 422,
-    AppointmentProblem.NOT_FOUND: 404,
-    AppointmentProblem.STALE: 412,
-    AppointmentProblem.CONFLICT: 409,
-}
-
-
-async def appointment_error(_request: Request, error: AppointmentError) -> JSONResponse:
-    fields = [error.field] if error.field else []
-    return JSONResponse(status_code=APPOINTMENT_STATUS[error.code], content={
-        "code": error.code, "message": str(error), "fields": fields,
-    })
 
 
 async def validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
@@ -36,7 +21,7 @@ async def validation_error(_request: Request, error: RequestValidationError) -> 
     })
 
 
-async def database_error(_request: Request, error: SQLAlchemyError | RetryableWrite) -> JSONResponse:
+async def database_error(_request: Request, error: Exception) -> JSONResponse:
     logger.error("Falha na operação de banco (%s)", type(error).__name__)
     return JSONResponse(status_code=500, content={
         "code": "INTERNAL_ERROR", "message": "Não foi possível concluir a operação.", "fields": [],

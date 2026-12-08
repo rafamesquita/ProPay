@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.application.appointments import RetryableWrite
-from app.http.routes import request_clock
+from app.modules.appointments.application.appointments import RetryableWrite
+from app.modules.appointments.http.routes import request_clock
 from app.infrastructure import database
 from app.main import app
 from app.migrate import migrate

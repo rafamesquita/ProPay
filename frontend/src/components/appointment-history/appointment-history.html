@@ -1,0 +1,47 @@
+<dialog #historyDialog class="history-dialog" aria-labelledby="history-title" (close)="clearHistory()">
+  <h2 id="history-title">Histórico do agendamento</h2>
+  <p class="muted">{{ historyClient() }}</p>
+  @if (history().length) {
+    <div #historyScroll class="history-scroll" role="region" aria-label="Eventos do histórico"
+      tabindex="0" (scroll)="scrollHistory(historyScroll)">
+      <ol class="history-events">
+        @for (event of history(); track event.id) {
+          <li>
+            <div class="history-event">
+              <strong>{{ historyOperations[event.operation] }}</strong>
+              <time [attr.datetime]="event.occurred_at">{{ historyDate(event.occurred_at) }}</time>
+            </div>
+            @if (event.changes.length) {
+              <ul>
+                @for (change of event.changes; track change.field) {
+                  <li>
+                    <strong>{{ historyLabel(change.field) }}</strong>
+                    @if (change.before !== undefined && change.after !== undefined) {
+                      <span>{{ historyValue(change.field, change.before) }} → {{ historyValue(change.field, change.after) }}</span>
+                    } @else {
+                      <span>Alterado com valor protegido</span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </li>
+        }
+      </ol>
+    </div>
+  } @else if (!historyLoading() && !historyError()) {
+    <p>Nenhuma alteração registrada.</p>
+  }
+  @if (historyLoading()) {
+    <p role="status">Carregando histórico…</p>
+  } @else if (historyError()) {
+    <p class="error" role="alert">{{ historyError() }}</p>
+    <button type="button" (click)="loadHistory()">Tentar novamente</button>
+  }
+  <div class="form-actions">
+    @if (historyHasMore() && !historyError() && history().length) {
+      <button type="button" (click)="loadHistory()" [disabled]="historyLoading()">Carregar mais</button>
+    }
+    <button type="button" (click)="historyDialog.close()" autofocus>Fechar</button>
+  </div>
+</dialog>
